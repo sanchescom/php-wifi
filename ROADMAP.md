@@ -66,6 +66,16 @@ Left open:
 - `wifi watch` raises a hotspot with no page on it. Serving the setup page
   from the watchdog's hotspot would close the loop.
 
+## 3.3.1 — shipped
+
+See CHANGELOG.md, UPGRADE.md and docs/verified-on.md. Joining a network whose
+profile Raspberry Pi Imager wrote, hidden networks on `WpaCliBackend`, the
+WPA3 label, and reasons that got lost. Left open:
+
+- A WPA3-only network on `WpaCliBackend` is refused with a reason, not joined.
+  SAE needs the passphrase itself, and the backend hands over a derived key.
+- A hidden network on `NmcliBackend`: not established either way.
+
 ## 3.4.0 — `wifi doctor` and events
 
 - **`wifi doctor`**: explains why a device cannot get online, with the fix for

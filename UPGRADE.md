@@ -1,5 +1,23 @@
 # Upgrade Guide
 
+## 3.3 → 3.3.1
+
+Nothing breaks for calling code. What behaves differently:
+
+- **`NmcliBackend::connect()` with a passphrase replaces every saved profile
+  for that SSID, whatever its name, after a successful join.** That includes
+  one written by Raspberry Pi Imager; a static IP or other setting it held goes
+  with it. The new profile is named after the SSID. Hotspot profiles are left
+  alone. After a failed join the saved profiles are all still there.
+- **`NmcliBackend::forget()` matches the SSID first, and a profile's name or
+  UUID only when no saved network has that SSID.**
+- **A wrong passphrase on `NmcliBackend` takes about 16 seconds to be
+  reported**, up from 11.
+- **`WpaCliBackend::connect()` throws `UnsupportedOperation` for a WPA3-only
+  network.** It used to be `CommandFailed`. Both extend `WiFiException`.
+- **`WpaCliBackend::scan()` reports `Security::WPA3` where it said `WPA2`** for
+  WPA3-only and mixed networks.
+
 ## 3.2 → 3.3
 
 Nothing breaks for calling code. What behaves differently:

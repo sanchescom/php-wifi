@@ -1159,3 +1159,114 @@ profile, no file for `dnsmasq`, nothing listening on port 80.
 - The new `nmcli` hotspot start as an unprivileged user under the polkit
   rule: every run was root.
 - Windows and macOS are untouched by this release.
+
+# Verified on real hardware — 3.3.1
+
+Run on the maintainer's Raspberry Pi on **2026-12-29** (the Pi has no clock of
+its own and showed 24 November). Same board, kernel, NetworkManager 1.52.1 and
+PHP 8.4.24 as before. Test suite on the Pi: `OK (514 tests, 1909 assertions)`.
+
+The home network is `BELL340`. Networks called `T-…` are virtual: `hostapd` and
+the backend under test on radios made by the kernel's `mac80211_hwsim`, so what
+they show is how the tools behave, not how this Pi's radio does.
+
+## A profile Raspberry Pi Imager would have written (`NmcliBackend`)
+
+A netplan file with an old key for `BELL340`, which NetworkManager turns into a
+profile called `netplan-wlan0-BELL340`. 3.3.0, given the right passphrase:
+
+```
+$ wifi connect --ssid=BELL340 --password-file=/home/femus/.wifi-pass
+The passphrase for "BELL340" was not accepted.
+[exit 1 in 14s]
+```
+
+The same with the profile deleted by hand joined in one second. 3.3.1, with the
+profile in place:
+
+```
+netplan-wlan0-BELL340:fcc0e907-…:802-11-wireless:yes
+$ php bin/wifi connect --ssid=BELL340 --password-file=/home/femus/.wifi-pass
+Connected to BELL340 via wlan0 (auto)
+[exit 0 in 8s]
+BELL340:a9984e64-…:802-11-wireless:yes
+```
+
+The netplan file went with the old profile, and `netplan generate` followed by
+`nmcli connection reload` did not bring it back.
+
+Then a wrong passphrase. The join failed, the profile that worked was still
+there, and NetworkManager went back to it by itself:
+
+```
+BELL340:a9984e64-…:802-11-wireless:yes
+wlan0:connected:BELL340
+2 packets transmitted, 2 received, 0% packet loss, time 1001ms
+```
+
+A wrong passphrase with nothing saved leaves nothing saved.
+
+`wifi provision`, with such a stale profile in place and the form sent with
+`curl`, ended in `Joined BELL340.` 14 seconds after the form, exit 0, address
+`192.168.2.75/24`.
+
+`forget`, with a profile of that foreign name:
+
+```
+3.3.0  $ wifi forget BELL340        No saved network named "BELL340".   [exit 1]
+3.3.1  $ php bin/wifi forget BELL340    Forgot BELL340.                 [exit 0]
+```
+
+## Why a wrong passphrase was not always named (`NmcliBackend`)
+
+`nmcli -w 10 --ask`, output with the seconds it came at:
+
+```
++0.1s  Push of the WPS button on the router or a password is required …
++9.3s  Passwords or encryption keys are required to access the wireless network 'BELL340'.
++10.6s Error: Timeout 10 sec expired.
+```
+
+The second line is what says the passphrase was refused. In several
+runs that day it had not come before the timeout. With 15 seconds, three runs, the
+last with `LC_ALL=en_GB.UTF-8 LANGUAGE=ru` set by the caller:
+
+```
+$ php bin/wifi connect --ssid=BELL340 --password-file=/tmp/wrong.pass
+The passphrase for "BELL340" was not accepted.
+[exit 1 in 16s]
+```
+
+The locale, asked of `nmcli` directly under those two variables:
+
+```
+LANG=C:   Ошибка: не найдена сеть с SSID «NoSuchNet48».
+LC_ALL=C: Error: No network with SSID 'NoSuchNet48' found.
+```
+
+## Hidden and WPA3 networks (`WpaCliBackend`, virtual radios)
+
+| Network, right passphrase | 3.3.0 | 3.3.1 |
+| --- | --- | --- |
+| Hidden, WPA2 | fails after 21.2 s | joins, 13.2 s |
+| WPA3 only | fails after 21.2 s, no reason | `"T-sae" accepts WPA3 only, …`, after 4.1 s |
+| Mixed WPA2/WPA3 | joins | joins |
+
+The four seconds are the scan `connect()` waits for when `wpa_supplicant` has
+only just started and its table is empty. 3.3.0 labelled both WPA3 networks `WPA2`;
+`wpa_supplicant` prints them as `[WPA2-SAE-CCMP]` and `[WPA2-PSK+SAE-CCMP]`.
+
+`NmcliBackend` joined the WPA3-only and the mixed network on 3.3.0 already.
+
+The Pi afterwards: radio disabled, no Wi-Fi profiles, `/etc/netplan` empty,
+`mac80211_hwsim` unloaded.
+
+## Not verified
+
+- **Android**, still.
+- **A hidden network on `NmcliBackend`.** `connect()` did not find it, but
+  neither did `nmcli device wifi connect … hidden yes` on the same virtual
+  radio, so that run shows nothing.
+- WPA3 on the Pi's own radio: no such network was at hand.
+- The setup hotspot on a Pi 3B, 3B+ or Zero W.
+- Windows and macOS are untouched by this release.

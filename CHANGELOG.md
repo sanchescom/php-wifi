@@ -2,6 +2,51 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.3.1] - 2026-12-29
+
+Fixes for joining a network, found by running 3.3.0 against a Raspberry Pi set
+up the way Raspberry Pi Imager does it and against hidden and WPA3 networks.
+Nothing breaks calling code; the behaviour changes are in
+[UPGRADE.md](UPGRADE.md#33--331). Verified live on the maintainer's Raspberry
+Pi — see [docs/verified-on.md](docs/verified-on.md). Not run: an Android phone.
+
+### Fixed
+- **`NmcliBackend::connect()` refused the right passphrase when a profile for
+  the network was saved under another name.** Raspberry Pi Imager and
+  cloud-init call theirs `netplan-wlan0-<SSID>`; the old profile was looked for
+  by a name equal to the SSID, so `nmcli` found it, used its old key and
+  ignored the passphrase it was given. After a password change on the router
+  the device could not be joined to it again. Saved profiles are now found by
+  their SSID.
+- **A mistyped passphrase no longer costs the working profile on
+  `NmcliBackend`.** The saved profile used to be deleted before the join. Now
+  the join gets a profile of its own, and the saved one is deleted only once
+  that has worked. `WpaCliBackend` already did it this way.
+- **A mistyped passphrase no longer leaves a broken profile behind on
+  `NmcliBackend`.** The profile `nmcli` made for the failed join stayed saved,
+  and NetworkManager went on trying it.
+- **`forget()` on `NmcliBackend` finds a network by its SSID**, whatever its
+  profile is called. `wifi known` listed such a network and `wifi forget`
+  answered "No saved network".
+- **A wrong passphrase on `NmcliBackend` could come back as a plain
+  `CommandFailed` ("exited with 3").** The sign it is read from,
+  NetworkManager asking for the secret again, came 8 to more than 10 seconds
+  in, and `nmcli` was given 10. It is given 15 now.
+- **A locale set through `LC_ALL` broke the reasons for a failed join.** The
+  commands ran with `LANG=C`, which `LC_ALL` overrides, so `nmcli` answered in
+  the caller's language. They run with `LC_ALL=C` now.
+- **`WpaCliBackend` could not join a hidden network.** A network the scan does
+  not list now gets `scan_ssid 1`. When the scan table is still empty,
+  `connect()` scans first.
+- **`WpaCliBackend` showed WPA3 networks as WPA2.** WPA3-only and mixed
+  WPA2/WPA3 networks are `WPA3`, as on `NmcliBackend`.
+
+### Changed
+- **`WpaCliBackend::connect()` says so when a network accepts WPA3 only.** It
+  cannot join one and used to time out after 21 seconds without a reason. It
+  now throws `UnsupportedOperation`, at once when the scan already lists the
+  network.
+
 ## [3.3.0] - 2026-10-06
 
 `wifi provision`, and what it stands on. Nothing in this release breaks
