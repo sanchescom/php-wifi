@@ -9,6 +9,7 @@ use Sanchescom\WiFi\Exception\InvalidArgument;
 use Sanchescom\WiFi\Exception\NetworkNotFound;
 use Sanchescom\WiFi\Exception\NoAddress;
 use Sanchescom\WiFi\Exception\PermissionDenied;
+use Sanchescom\WiFi\Exception\UnsupportedOperation;
 use Sanchescom\WiFi\Exception\WrongPassphrase;
 use Sanchescom\WiFi\Value\Credentials;
 use Sanchescom\WiFi\Value\Network;
@@ -217,6 +218,8 @@ final class Portal
             return ['permission_denied', 'The device is not allowed to change its Wi-Fi settings.'];
         } catch (InvalidArgument $exception) {
             return ['invalid', $exception->getMessage()];
+        } catch (UnsupportedOperation $exception) {
+            return ['failed', $exception->getMessage()];
         } catch (Throwable $exception) {
             error_log(sprintf('php-wifi portal: join failed: %s: %s', $exception::class, $exception->getMessage()));
 

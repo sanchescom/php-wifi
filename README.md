@@ -355,7 +355,7 @@ Linux has two backends behind the one `WiFi` facade:
 
 `WiFi::create()` picks between them automatically, through
 `BackendFactory::forLinux()`: it runs one cheap probe, `nmcli -t -f RUNNING
-general` (with `LANG=C`), and returns `NmcliBackend` when it exits `0` and
+general` (with `LC_ALL=C`), and returns `NmcliBackend` when it exits `0` and
 prints `running`, `WpaCliBackend` otherwise — a missing `nmcli` binary, a
 stopped NetworkManager, or any other failure. The probe never throws: a
 failed probe is itself the answer ("no usable NetworkManager here"), not an
@@ -415,10 +415,10 @@ an unprivileged call answers `inactive`.
   profile for that SSID** (`NmcliBackend`). Measured on the Pi: `nmcli --ask`
   only prompts for a secret when it has none of its own already, so a saved
   profile holding a stale passphrase made `nmcli` connect with that stored
-  secret and silently ignore a freshly typed, corrected one. `connect()` now
-  runs `nmcli connection delete <ssid>` first when a passphrase is given, so
-  the new passphrase actually wins — at the cost of any other setting that
-  profile held, such as a static address or `autoconnect=no`.
+  secret and silently ignore a freshly typed, corrected one. Since
+  3.3.1 the join gets a profile of its own, and one saved for that SSID, under
+  whatever name, is deleted once the join has worked — at the cost of any other setting it held, such as a static address
+  or `autoconnect=no`. If the join fails, the saved profile stays.
 - **`KnownNetwork::$active` means something different on the two Linux
   backends.** On `NmcliBackend` it reflects `nmcli`'s own idea of the active
   connection. On `WpaCliBackend` it is `wpa_supplicant`'s `[CURRENT]` flag
@@ -580,7 +580,9 @@ real `connect` to the maintainer's own network, run on a Raspberry Pi — on
 3.3.0 it also holds `wifi provision` on both backends, driven with `curl` and
 then with a phone, and the replies `nmcli` and `wpa_supplicant` give to a
 wrong passphrase, which the typed failures are read from. Each release's
-section ends with what was not verified.
+section ends with what was not verified. For 3.3.1 it holds a profile written
+the way Raspberry Pi Imager does it, and hidden and WPA3 networks on virtual
+radios.
 
 ## CLI reference
 
@@ -884,7 +886,7 @@ All extend `WiFiException`.
 | `NoAddress` | `CommandFailed` | Linux: joined, but no DHCP lease |
 | `NetworkNotFound` | `WiFiException` | No such network in the scan, no such saved network, or `nmcli` found none to join |
 | `DeviceNotFound` | `WiFiException` | No wireless device |
-| `UnsupportedOperation` | `WiFiException` | The backend lacks the capability, a 6 GHz hotspot, or a hotspot country on `NmcliBackend` |
+| `UnsupportedOperation` | `WiFiException` | The backend lacks the capability, a 6 GHz hotspot, a hotspot country on `NmcliBackend`, or a WPA3-only network on `WpaCliBackend` |
 | `InvalidArgument` | `WiFiException` | A value that cannot be used: an empty SSID, a hidden network, a hotspot channel that is not on its band |
 
 ### `Provision\Portal`

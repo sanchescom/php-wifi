@@ -74,7 +74,7 @@ final class BackendFactoryTest extends TestCase
 
         self::assertSame('nmcli', $probe->program);
         self::assertSame(['-t', '-f', 'RUNNING', 'general'], $probe->arguments);
-        self::assertSame(['LANG' => 'C'], $probe->env);
+        self::assertSame(['LC_ALL' => 'C'], $probe->env);
     }
 
     #[Test]

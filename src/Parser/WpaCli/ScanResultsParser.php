@@ -69,7 +69,10 @@ final class ScanResultsParser implements NetworkParser
      * WPA3/WPA2/WPA/WEP. wpa_cli's `[ESS]`-only flag string (an open network)
      * contains none of those, so route it through the same "empty string
      * means Open" rule the function already has, rather than teaching the
-     * shared classifier about wpa_supplicant's bracket syntax.
+     * shared classifier about wpa_supplicant's bracket syntax. WPA3 has no
+     * name of its own there either: it is printed as key management under
+     * WPA2 (`[WPA2-SAE-CCMP]`, or `[WPA2-PSK+SAE-CCMP]` for a mixed network,
+     * which NetworkManager also reports as WPA3).
      */
     private static function classifySecurity(string $flags): Security
     {
@@ -77,7 +80,7 @@ final class ScanResultsParser implements NetworkParser
             return Security::fromDescription('');
         }
 
-        return Security::fromDescription($flags);
+        return str_contains($flags, 'SAE') ? Security::WPA3 : Security::fromDescription($flags);
     }
 
     /**

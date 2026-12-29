@@ -14,6 +14,7 @@ use Sanchescom\WiFi\Exception\DeviceNotFound;
 use Sanchescom\WiFi\Exception\NetworkNotFound;
 use Sanchescom\WiFi\Exception\NoAddress;
 use Sanchescom\WiFi\Exception\PermissionDenied;
+use Sanchescom\WiFi\Exception\UnsupportedOperation;
 use Sanchescom\WiFi\Exception\WrongPassphrase;
 use Sanchescom\WiFi\Parser\Iw\DevParser;
 use Sanchescom\WiFi\Parser\WpaCli\ListNetworksParser;
@@ -148,6 +149,12 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
     {
         $interface = $this->resolveInterface();
 
+        return new NetworkCollection($this->markConnectedNetwork($this->scanInterface($interface), $interface));
+    }
+
+    /** @return list<Network> what {@see self::scan()} describes, before the connected row is marked */
+    private function scanInterface(string $interface): array
+    {
         try {
             $this->wpaCli($interface, 'scan');
         } catch (CommandFailed $exception) {
@@ -173,7 +180,7 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
             }
         }
 
-        return new NetworkCollection($this->markConnectedNetwork($networks, $interface));
+        return $networks;
     }
 
     /**
@@ -252,6 +259,15 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
      * merely enabled block could lose to a still-associated old one, which
      * would also make COMPLETED meaningless.
      *
+     * Before a block is added, `scan_results` is asked what is known about
+     * $ssid. A network that takes WPA3 (SAE) only is refused at once: SAE
+     * needs the passphrase itself, and this backend hands `wpa_supplicant` the
+     * key derived from it ({@see self::psk()}). A network that is not listed
+     * may be hidden, so its block gets `scan_ssid 1`, without which
+     * `wpa_supplicant` never finds it; listed ones do without, because it
+     * makes the device broadcast the name of the network it looks for.
+     *
+     * @throws UnsupportedOperation when the network accepts WPA3 only
      * @throws WrongPassphrase when the passphrase is refused, or cannot be one (not 8–63 printable ASCII characters)
      * @throws NoAddress when the join worked and the DHCP client then failed
      */
@@ -264,7 +280,7 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
         if ($credentials->password !== null && preg_match('/^[\x20-\x7e]{8,63}$/D', $credentials->password) !== 1) {
             throw WrongPassphrase::forNetwork(
                 $ssid,
-                new Command('wpa_cli', ['-i', $interface], ['LANG' => 'C']),
+                new Command('wpa_cli', ['-i', $interface], ['LC_ALL' => 'C']),
                 new CommandResult(0, '', ''),
             );
         }
@@ -284,6 +300,13 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
             return;
         }
 
+        $visible = $this->scannedFlags($interface, $ssid);
+
+
+        if ($credentials->password !== null) {
+            self::refuseWpa3Only($ssid, $visible);
+        }
+
         $id = $this->addNetwork($interface);
 
         try {
@@ -297,12 +320,22 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
                 $this->wpaCli($interface, 'set_network', (string) $id, 'key_mgmt', 'NONE');
             }
 
+            if ($visible === []) {
+                $this->wpaCli($interface, 'set_network', (string) $id, 'scan_ssid', '1');
+            }
+
             $this->joinBlock($interface, (string) $id, $blocks, $ssid);
         } catch (Throwable $exception) {
             try {
                 $this->wpaCli($interface, 'remove_network', (string) $id);
             } catch (Throwable) {
                 // The original failure is the one worth reporting.
+            }
+
+            // A cold radio may not have finished scanning above; the join has scanned since. Only a join that
+            // merely failed is explained this way: a wrong passphrase or missing permission is its own reason.
+            if ($credentials->password !== null && $visible === [] && $exception::class === CommandFailed::class) {
+                self::refuseWpa3Only($ssid, $this->scannedFlags($interface, $ssid));
             }
 
             throw $exception;
@@ -315,6 +348,49 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
         $this->wpaCli($interface, 'save_config');
 
         $this->requestAddress($device, $ssid);
+    }
+
+    /**
+     * Scans first when the table is empty, as it is on a `wpa_supplicant`
+     * that has only just started: an empty table says nothing about $ssid.
+     *
+     * @return list<string> the flags of every row `scan_results` has for $ssid; none when it cannot be read
+     */
+    private function scannedFlags(string $interface, string $ssid): array
+    {
+        try {
+            $networks = (new ScanResultsParser())->parse($this->wpaCli($interface, 'scan_results')->stdout)
+                ?: $this->scanInterface($interface);
+        } catch (Throwable) {
+            // Never the caller's problem: connect() goes on without, and reports its own failure.
+            return [];
+        }
+
+        return array_values(array_map(
+            static fn (Network $network): string => $network->securityFlags,
+            array_filter($networks, static fn (Network $network): bool => $network->ssid === $ssid),
+        ));
+    }
+
+    /**
+     * @param list<string> $scannedFlags as {@see self::scannedFlags()} returns them
+     * @throws UnsupportedOperation when every access point of the network takes WPA3 (SAE) only
+     */
+    private static function refuseWpa3Only(string $ssid, array $scannedFlags): void
+    {
+        foreach ($scannedFlags as $flags) {
+            if (!str_contains($flags, 'SAE') || str_contains($flags, 'PSK')) {
+                return;
+            }
+        }
+
+        if ($scannedFlags !== []) {
+            throw new UnsupportedOperation(sprintf(
+                '"%s" accepts WPA3 only, which WpaCliBackend cannot join. Use NetworkManager, or set the access point'
+                . ' to WPA2/WPA3 mixed mode.',
+                $ssid,
+            ));
+        }
     }
 
     /**
@@ -773,7 +849,7 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
 
         if ($id === null) {
             throw CommandFailed::despiteZeroExit(
-                new Command('wpa_cli', ['-i', $interface], ['LANG' => 'C']),
+                new Command('wpa_cli', ['-i', $interface], ['LC_ALL' => 'C']),
                 $result,
                 Os::Linux,
             );
@@ -834,7 +910,7 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
             if ($expectedId !== null && $this->isTemporarilyDisabled($interface, $expectedId)) {
                 throw WrongPassphrase::forNetwork(
                     $ssid,
-                    new Command('wpa_cli', ['-i', $interface], ['LANG' => 'C']),
+                    new Command('wpa_cli', ['-i', $interface], ['LC_ALL' => 'C']),
                     $lastResult,
                 );
             }
@@ -845,7 +921,7 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
         }
 
         throw new CommandFailed(
-            new Command('wpa_cli', ['-i', $interface], ['LANG' => 'C']),
+            new Command('wpa_cli', ['-i', $interface], ['LC_ALL' => 'C']),
             $lastResult,
             sprintf(
                 'wpa_cli -i %s did not reach wpa_state=COMPLETED%s within %d attempt(s); last state: %s',
@@ -963,7 +1039,7 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
         return $this->run(new Command(
             $this->resolvedPath('wpa_cli'),
             ['-i', $interface, $command, ...array_values($arguments)],
-            ['LANG' => 'C'],
+            ['LC_ALL' => 'C'],
         ));
     }
 
@@ -980,7 +1056,7 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
         return $this->run(new Command(
             $this->resolvedPath('wpa_cli'),
             ['-i', $interface],
-            ['LANG' => 'C'],
+            ['LC_ALL' => 'C'],
             [],
             implode("\n", [...$lines, 'quit']) . "\n",
             true,

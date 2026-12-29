@@ -194,6 +194,23 @@ final class ShellCommandRunnerTest extends TestCase
         $this->assertSame('$(id)', $result->stdout);
     }
 
+    /** LANG=C alone loses to an inherited LC_ALL: nmcli then answered in the caller's language. */
+    #[Test]
+    public function a_commands_lc_all_beats_an_inherited_one(): void
+    {
+        $previous = getenv('LC_ALL');
+        putenv('LC_ALL=en_GB.UTF-8');
+
+        try {
+            $result = ShellCommandRunner::forCurrentOs()
+                ->run(new Command('sh', ['-c', 'printf %s "$LC_ALL"'], ['LC_ALL' => 'C']));
+        } finally {
+            putenv($previous === false ? 'LC_ALL' : 'LC_ALL=' . $previous);
+        }
+
+        $this->assertSame('C', $result->stdout);
+    }
+
     #[Test]
     public function the_environment_is_merged_not_replaced(): void
     {

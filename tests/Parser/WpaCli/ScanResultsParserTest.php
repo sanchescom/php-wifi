@@ -132,6 +132,22 @@ final class ScanResultsParserTest extends TestCase
         $this->assertCount(1, $networks);
     }
 
+    /** The rows are as wpa_supplicant 2.10 printed them on the Pi for a WPA3-only, a mixed and a WPA2 network. */
+    #[Test]
+    public function wpa3_is_recognised_by_its_key_management(): void
+    {
+        $networks = (new ScanResultsParser())->parse(
+            "02:00:00:00:04:00\t2412\t-30\t[WPA2-SAE-CCMP][ESS]\tT-sae\n"
+            . "02:00:00:00:05:00\t2412\t-30\t[WPA2-PSK+SAE-CCMP][ESS]\tT-mixed\n"
+            . "02:00:00:00:06:00\t2412\t-30\t[WPA2-PSK-CCMP][ESS]\tT-SAE-in-the-name\n",
+        );
+
+        $this->assertSame(
+            [Security::WPA3, Security::WPA3, Security::WPA2],
+            array_map(static fn (Network $network): Security => $network->security, $networks),
+        );
+    }
+
     /** @param list<Network> $networks */
     private function findBySsid(array $networks, string $ssid): Network
     {
