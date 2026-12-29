@@ -245,9 +245,10 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
      * Deletes the saved Wi-Fi profile(s) for the SSID $ssidOrName or, when
      * there are none, those with that name or UUID, each by its UUID. The SSID
      * goes first because a profile's name need not be its network's:
-     * Raspberry Pi Imager's are called `netplan-wlan0-<SSID>`. `nmcli connection delete <name>` matches every profile of that
-     * name whatever its type, so a VPN or a wired profile that happens to
-     * share a Wi-Fi network's name would go with it.
+     * Raspberry Pi Imager's are called `netplan-wlan0-<SSID>`. By
+     * UUID because `nmcli connection delete <name>` matches every profile of
+     * that name whatever its type, so a VPN or a wired profile that happens
+     * to share a Wi-Fi network's name would go with it.
      *
      * @throws NetworkNotFound when no saved Wi-Fi profile has that SSID or name
      */
