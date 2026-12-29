@@ -135,7 +135,7 @@ final class SetupPageTest extends ProvisionTestCase
 
         $commands = self::commands($runner);
         $this->assertContains('nmcli connection down Hotspot', $commands);
-        $this->assertStringContainsString('device wifi connect AlphaNet-foiEmE', (string) end($commands));
+        $this->assertStringContainsString('device wifi connect AlphaNet-foiEmE', implode("\n", $commands));
         $this->assertSame('AlphaNet-foiEmE', $this->state()->joinedSsid());
         // One second for the answer to leave, three for the radio to settle.
         $this->assertSame(1_004, $this->clock->now());

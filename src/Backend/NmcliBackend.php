@@ -31,13 +31,17 @@ use Sanchescom\WiFi\Value\NetworkCollection;
 
 /**
  * Linux backend driving NetworkManager through `nmcli`. Every invocation
- * carries `LANG=C` so parser output stays locale-independent.
+ * carries `LC_ALL=C` so parser output stays locale-independent: `LANG=C`
+ * alone loses to an `LC_ALL` inherited from the caller's environment.
  */
 final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHotspot
 {
     private const HOTSPOT_CONNECTION_NAME = 'Hotspot';
 
     private const CAPTIVE_PORTAL_FILE = 'php-wifi-captive.conf';
+
+    /** Long enough for NetworkManager to ask for a refused passphrase again; see {@see self::connectFailure()}. */
+    private const JOIN_WITH_PASSPHRASE_SECONDS = '15';
 
     /**
      * $dnsmasqSharedDirectory is where NetworkManager's own `dnsmasq` — the
@@ -62,7 +66,7 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
                 'wifi',
                 'list',
             ],
-            ['LANG' => 'C'],
+            ['LC_ALL' => 'C'],
         );
 
         $result = $this->run($command);
@@ -82,36 +86,62 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
      * secret of its own already. A saved profile for this SSID that already
      * holds a (possibly stale) passphrase makes nmcli connect with that
      * stored secret and ignore whatever arrives on stdin — a freshly typed,
-     * corrected passphrase would then silently never take effect. So a
-     * passphrase here first deletes any existing Wi-Fi profile named $ssid
-     * ({@see self::deleteWifiProfiles()}); usually there is none, and a
-     * failure of that step is ignored — it must never throw. This also
-     * drops any other setting that profile held (static IP, autoconnect),
-     * which is the price of honouring a freshly supplied passphrase over a
-     * stale saved one.
+     * corrected passphrase would then silently never take effect. nmcli picks
+     * that profile by its SSID, whatever it is called: Raspberry Pi Imager
+     * names it `netplan-wlan0-<SSID>`. So a join with a passphrase is made
+     * under a profile name of its own, which makes nmcli create a new profile
+     * and ask for the secret.
+     *
+     * Older profiles for the SSID are deleted only once that has worked, and
+     * the new one then takes the SSID as its name; if it fails, the new one is
+     * deleted and the old ones stay, so a mistyped passphrase neither costs a
+     * working profile nor leaves one NetworkManager would keep retrying.
+     * Other settings an old profile held (static IP, autoconnect) are lost on
+     * success. None of the housekeeping commands can fail the join.
      */
     public function connect(string $ssid, Credentials $credentials, Device $device): void
     {
         $arguments = ['-w', '10'];
         $stdin = null;
         $stdinIsSecret = false;
+        $oldProfiles = [];
+        $temporaryName = null;
 
         if ($credentials->password !== null) {
-            $this->deleteWifiProfiles($ssid);
-
-            $arguments[] = '--ask';
+            $profiles = $this->wifiProfiles($this->runner->run($this->profileListCommand()));
+            $oldProfiles = $this->profilesForSsid($profiles, $ssid);
+            $temporaryName = 'php-wifi-' . self::uuid();
+            $arguments = ['-w', self::JOIN_WITH_PASSPHRASE_SECONDS, '--ask'];
             $stdin = $credentials->password . "\n";
             $stdinIsSecret = true;
         }
 
         $arguments = [...$arguments, 'device', 'wifi', 'connect', $ssid, 'ifname', $device->name];
 
+        if ($temporaryName !== null) {
+            $arguments = [...$arguments, 'name', $temporaryName];
+        }
+
         try {
-            $this->run(new Command('nmcli', $arguments, ['LANG' => 'C'], [], $stdin, $stdinIsSecret));
-        } catch (PermissionDenied $exception) {
-            throw $exception;
+            $this->run(new Command('nmcli', $arguments, ['LC_ALL' => 'C'], [], $stdin, $stdinIsSecret));
         } catch (CommandFailed $exception) {
-            throw self::connectFailure($ssid, $exception);
+            if ($temporaryName !== null) {
+                $this->deleteWifiProfiles($temporaryName);
+            }
+
+            throw $exception instanceof PermissionDenied ? $exception : self::connectFailure($ssid, $exception);
+        }
+
+        if ($temporaryName !== null) {
+            foreach ($oldProfiles as $uuid) {
+                $this->runner->run($this->deleteCommand($uuid));
+            }
+
+            $this->runner->run(new Command(
+                'nmcli',
+                ['connection', 'modify', 'id', $temporaryName, 'connection.id', $ssid],
+                ['LC_ALL' => 'C'],
+            ));
         }
     }
 
@@ -122,9 +152,10 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
      * - A wrong passphrase has no message of its own. NetworkManager asks for
      *   the secret a second time ("Passwords or encryption keys are required
      *   …" — the first request is worded differently) and `nmcli` then runs
-     *   into its `-w` timeout and exits 3 (measured on the Pi). The second
-     *   request, or "Secrets were required, but not provided", is read as
-     *   {@see WrongPassphrase}.
+     *   into its `-w` timeout and exits 3. The second request came 8 to over
+     *   10 seconds in (measured on the Pi), which is why a join with a
+     *   passphrase waits longer than one without. That request, or "Secrets
+     *   were required, but not provided", is read as {@see WrongPassphrase}.
      * - "IP configuration could not be reserved" is {@see NoAddress}.
      *
      * Anything else stays the {@see CommandFailed} it was.
@@ -153,12 +184,12 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
 
     public function disconnect(Device $device): void
     {
-        $this->run(new Command('nmcli', ['device', 'disconnect', $device->name], ['LANG' => 'C']));
+        $this->run(new Command('nmcli', ['device', 'disconnect', $device->name], ['LC_ALL' => 'C']));
     }
 
     public function detectDevice(): Device
     {
-        $command = new Command('nmcli', ['-t', '-f', 'DEVICE,TYPE', 'device'], ['LANG' => 'C']);
+        $command = new Command('nmcli', ['-t', '-f', 'DEVICE,TYPE', 'device'], ['LC_ALL' => 'C']);
         $result = $this->run($command);
 
         return (new DeviceListParser())->parse($result->stdout)
@@ -171,7 +202,7 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
         $command = new Command(
             'nmcli',
             ['-t', '-f', 'NAME,TYPE,DEVICE,ACTIVE', 'connection', 'show'],
-            ['LANG' => 'C'],
+            ['LC_ALL' => 'C'],
         );
 
         $result = $this->run($command);
@@ -196,7 +227,7 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
         $command = new Command(
             'nmcli',
             ['-g', '802-11-wireless.ssid', 'connection', 'show', $name],
-            ['LANG' => 'C'],
+            ['LC_ALL' => 'C'],
         );
 
         try {
@@ -211,16 +242,19 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
     }
 
     /**
-     * Deletes the saved Wi-Fi profile(s) named $ssidOrName, each by its
-     * UUID. `nmcli connection delete <name>` matches every profile of that
+     * Deletes the saved Wi-Fi profile(s) for the SSID $ssidOrName or, when
+     * there are none, those with that name or UUID, each by its UUID. The SSID
+     * goes first because a profile's name need not be its network's:
+     * Raspberry Pi Imager's are called `netplan-wlan0-<SSID>`. `nmcli connection delete <name>` matches every profile of that
      * name whatever its type, so a VPN or a wired profile that happens to
      * share a Wi-Fi network's name would go with it.
      *
-     * @throws NetworkNotFound when no saved Wi-Fi profile has that name
+     * @throws NetworkNotFound when no saved Wi-Fi profile has that SSID or name
      */
     public function forget(string $ssidOrName): void
     {
-        $uuids = $this->wifiProfileUuids($this->run($this->profileListCommand())->stdout, $ssidOrName);
+        $profiles = $this->wifiProfiles($this->run($this->profileListCommand()));
+        $uuids = $this->profilesForSsid($profiles, $ssidOrName) ?: self::profilesNamed($profiles, $ssidOrName);
 
         if ($uuids === []) {
             throw NetworkNotFound::notSaved($ssidOrName);
@@ -234,13 +268,9 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
     /** Deletes every Wi-Fi profile named $name, by UUID. Never throws: there usually is none. */
     private function deleteWifiProfiles(string $name): void
     {
-        $listing = $this->runner->run($this->profileListCommand());
+        $profiles = $this->wifiProfiles($this->runner->run($this->profileListCommand()));
 
-        if (!$listing->isSuccessful()) {
-            return;
-        }
-
-        foreach ($this->wifiProfileUuids($listing->stdout, $name) as $uuid) {
+        foreach (self::profilesNamed($profiles, $name) as $uuid) {
             $this->runner->run($this->deleteCommand($uuid));
         }
     }
@@ -257,32 +287,70 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
 
     private function profileListCommand(): Command
     {
-        return new Command('nmcli', ['-t', '-f', 'NAME,UUID,TYPE', 'connection', 'show'], ['LANG' => 'C']);
+        return new Command('nmcli', ['-t', '-f', 'NAME,UUID,TYPE', 'connection', 'show'], ['LC_ALL' => 'C']);
     }
 
     private function deleteCommand(string $uuid): Command
     {
-        return new Command('nmcli', ['connection', 'delete', 'uuid', $uuid], ['LANG' => 'C']);
+        return new Command('nmcli', ['connection', 'delete', 'uuid', $uuid], ['LC_ALL' => 'C']);
     }
 
     /**
-     * @param string $listing the output of {@see self::profileListCommand()}
-     * @return list<string> the UUID of every Wi-Fi profile whose name, or own UUID, is $nameOrUuid
+     * @param CommandResult $listing the result of {@see self::profileListCommand()}; a failed one lists nothing
+     * @return array<string, string> the name of every Wi-Fi profile, by UUID
      */
-    private function wifiProfileUuids(string $listing, string $nameOrUuid): array
+    private function wifiProfiles(CommandResult $listing): array
+    {
+        $profiles = [];
+
+        foreach ($listing->isSuccessful() ? (preg_split('/\r?\n/', $listing->stdout) ?: []) : [] as $line) {
+            $fields = TerseLine::split($line);
+
+            if (count($fields) === 3 && $fields[2] === '802-11-wireless') {
+                $profiles[$fields[1]] = $fields[0];
+            }
+        }
+
+        return $profiles;
+    }
+
+    /**
+     * @param array<string, string> $profiles
+     * @return list<string> the UUID of every profile whose name, or own UUID, is $nameOrUuid
+     */
+    private static function profilesNamed(array $profiles, string $nameOrUuid): array
+    {
+        return array_keys(array_filter(
+            $profiles,
+            static fn (string $name, string $uuid): bool => $name === $nameOrUuid || $uuid === $nameOrUuid,
+            ARRAY_FILTER_USE_BOTH,
+        ));
+    }
+
+    /**
+     * One `nmcli` call per profile: the listing cannot print an SSID. A
+     * profile whose SSID cannot be read never matches, because what matches
+     * gets deleted; nor does an access point's, this device's own hotspot.
+     *
+     * @param array<string, string> $profiles
+     * @return list<string> the UUID of every profile that joins $ssid
+     */
+    private function profilesForSsid(array $profiles, string $ssid): array
     {
         $uuids = [];
 
-        foreach (preg_split('/\r?\n/', $listing) ?: [] as $line) {
-            $fields = TerseLine::split($line);
+        foreach (array_keys($profiles) as $uuid) {
+            $result = $this->runner->run(new Command(
+                'nmcli',
+                [
+                    '-e', 'no', '-g', '802-11-wireless.mode,802-11-wireless.ssid',
+                    'connection', 'show', 'uuid', $uuid,
+                ],
+                ['LC_ALL' => 'C'],
+            ));
+            [$mode, $profileSsid] = [...explode("\n", $result->stdout), '', ''];
 
-            if (count($fields) !== 3) {
-                continue;
-            }
-
-            [$name, $uuid, $type] = $fields;
-
-            if ($type === '802-11-wireless' && ($name === $nameOrUuid || $uuid === $nameOrUuid)) {
+            if ($result->isSuccessful() && $mode !== 'ap' && $profileSsid === $ssid) {
                 $uuids[] = $uuid;
             }
         }
@@ -365,12 +433,12 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
                     'con-name', self::HOTSPOT_CONNECTION_NAME, 'autoconnect', 'no', 'ssid', $config->ssid,
                     '--', 'connection.uuid', $uuid, ...$settings,
                 ],
-                ['LANG' => 'C'],
+                ['LC_ALL' => 'C'],
             ));
             $this->run(new Command(
                 'nmcli',
                 ['-w', '20', '--ask', 'connection', 'up', 'uuid', $uuid],
-                ['LANG' => 'C'],
+                ['LC_ALL' => 'C'],
                 [],
                 $config->password . "\n",
                 true,
@@ -390,7 +458,7 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
     public function stopHotspot(): void
     {
         try {
-            $this->run(new Command('nmcli', ['connection', 'down', self::HOTSPOT_CONNECTION_NAME], ['LANG' => 'C']));
+            $this->run(new Command('nmcli', ['connection', 'down', self::HOTSPOT_CONNECTION_NAME], ['LC_ALL' => 'C']));
         } finally {
             $this->setCaptivePortal(false);
         }
@@ -440,7 +508,7 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
 
     public function isHotspotActive(): bool
     {
-        $command = new Command('nmcli', ['-t', '-f', 'NAME', 'connection', 'show', '--active'], ['LANG' => 'C']);
+        $command = new Command('nmcli', ['-t', '-f', 'NAME', 'connection', 'show', '--active'], ['LC_ALL' => 'C']);
         $result = $this->run($command);
 
         foreach (preg_split('/\r?\n/', $result->stdout) ?: [] as $line) {

@@ -45,7 +45,7 @@ final class BackendFactory
     public static function forLinux(CommandRunner $runner): Backend
     {
         try {
-            $result = $runner->run(new Command('nmcli', ['-t', '-f', 'RUNNING', 'general'], ['LANG' => 'C']));
+            $result = $runner->run(new Command('nmcli', ['-t', '-f', 'RUNNING', 'general'], ['LC_ALL' => 'C']));
 
             if ($result->isSuccessful() && trim($result->stdout) === 'running') {
                 return new NmcliBackend($runner);

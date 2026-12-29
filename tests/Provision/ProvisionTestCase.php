@@ -51,6 +51,7 @@ abstract class ProvisionTestCase extends TestCase
             '-f DEVICE,TYPE device' => self::FIXTURES . '/Devices.txt',
             'device wifi list' => self::FIXTURES . '/Networks.txt',
             'device wifi connect' => '',
+            'connection modify' => '',
             'connection down' => '',
             'connection add' => '',
             'connection up' => '',

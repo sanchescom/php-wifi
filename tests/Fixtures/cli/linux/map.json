@@ -15,6 +15,7 @@
     "connection delete": "Empty.txt",
     "connection add": "Empty.txt",
     "connection up": "Empty.txt",
+    "connection modify": "",
     "device wifi connect": "Empty.txt",
     "device disconnect": {
         "output": "",

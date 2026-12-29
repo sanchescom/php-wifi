@@ -42,7 +42,11 @@ final class WiFiTest extends TestCase
             'connection show BELL340' => "BELL340\n",
             'connection show Cafe: Corner' => "Cafe Corner Wifi\n",
             'connection show Hotspot' => "femus-setup\n",
+            'connection show uuid' => ['output' => '', 'exit' => 10],
+            'connection show uuid 55555555' => "infrastructure\nBELL340\n",
+            'connection show uuid 66666666' => "infrastructure\nAlphaNet-foiEmE\n",
             'connection delete' => '',
+            'connection modify' => '',
             'connection down' => '',
             'connection add' => '',
             'connection up' => '',
@@ -68,7 +72,11 @@ final class WiFiTest extends TestCase
         return new FakeCommandRunner([
             '-f DEVICE,TYPE device' => self::LINUX_FIXTURES . '/Devices.txt',
             'connection show' => self::LINUX_FIXTURES . '/Profiles.txt',
+            'connection show uuid' => ['output' => '', 'exit' => 10],
+            'connection show uuid 55555555' => "infrastructure\nBELL340\n",
+            'connection show uuid 66666666' => "infrastructure\nAlphaNet-foiEmE\n",
             'connection delete' => '',
+            'connection modify' => '',
             'device wifi connect' => '',
         ]);
     }
@@ -99,12 +107,25 @@ final class WiFiTest extends TestCase
         );
     }
 
+    /** The join runs under a name of its own, then the saved profile $uuid is deleted. */
+    private function assertJoinReplacesProfile(FakeCommandRunner $runner, string $ssid, string $uuid, int $before): void
+    {
+        // Listing, four profile lookups, join, delete, rename.
+        $this->assertCount($before + 8, $runner->commands);
+        $this->assertStringContainsString('-f NAME,UUID,TYPE connection show', $runner->commands[$before]->describe());
+        $this->assertSame(
+            ['-w', '15', '--ask', 'device', 'wifi', 'connect', $ssid, 'ifname', 'wlan0', 'name'],
+            array_slice($runner->commands[$before + 5]->arguments, 0, -1),
+        );
+        $this->assertSame(['connection', 'delete', 'uuid', $uuid], $runner->commands[$before + 6]->arguments);
+        $this->assertSame($ssid, $runner->commands[$before + 7]->arguments[5]);
+    }
+
     /**
-     * A passphrase adds a fifth-wheel step between device detection and the
-     * connect itself: any saved profile for the SSID is deleted first (see
+     * With a passphrase, a saved profile for the SSID is looked for between
+     * device detection and the join, and replaced after it (see
      * {@see NmcliBackend::connect()}), so a stale stored secret can never
-     * shadow a freshly supplied one. Asserted by identity, not just count,
-     * so the sequence — not merely its length — stays proven.
+     * shadow a freshly supplied one.
      */
     #[Test]
     public function connect_with_a_string_scans_detects_the_device_then_connects_in_order(): void
@@ -114,18 +135,9 @@ final class WiFiTest extends TestCase
 
         $wifi->connect('AlphaNet-foiEmE', Credentials::password('hunter2'));
 
-        $this->assertCount(5, $runner->commands);
+        $this->assertJoinReplacesProfile($runner, 'AlphaNet-foiEmE', '66666666-6666-6666-6666-666666666666', 2);
         $this->assertStringContainsString('device wifi list', $runner->commands[0]->describe());
         $this->assertStringContainsString('-f DEVICE,TYPE device', $runner->commands[1]->describe());
-        $this->assertStringContainsString('-f NAME,UUID,TYPE connection show', $runner->commands[2]->describe());
-        $this->assertSame(
-            ['connection', 'delete', 'uuid', '66666666-6666-6666-6666-666666666666'],
-            $runner->commands[3]->arguments,
-        );
-        $this->assertSame(
-            ['-w', '10', '--ask', 'device', 'wifi', 'connect', 'AlphaNet-foiEmE', 'ifname', 'wlan0'],
-            $runner->commands[4]->arguments,
-        );
 
         foreach ($runner->commands as $recorded) {
             foreach ($recorded->arguments as $argument) {
@@ -155,20 +167,19 @@ final class WiFiTest extends TestCase
         $runner = new FakeCommandRunner([
             '-f DEVICE,TYPE device' => self::LINUX_FIXTURES . '/Devices.txt',
             'connection show' => self::LINUX_FIXTURES . '/Profiles.txt',
+            'connection show uuid' => ['output' => '', 'exit' => 10],
+            'connection show uuid 55555555' => "infrastructure\nBELL340\n",
+            'connection show uuid 66666666' => "infrastructure\nAlphaNet-foiEmE\n",
             'connection delete' => '',
+            'connection modify' => '',
             'device wifi connect' => '',
         ]);
         $wifi = new WiFi(new NmcliBackend($runner));
 
         $wifi->connect($this->sampleNetwork('AlphaNet-foiEmE'), Credentials::password('hunter2'));
 
-        $this->assertCount(4, $runner->commands);
         $this->assertStringContainsString('-f DEVICE,TYPE device', $runner->commands[0]->describe());
-        $this->assertSame(
-            ['connection', 'delete', 'uuid', '66666666-6666-6666-6666-666666666666'],
-            $runner->commands[2]->arguments,
-        );
-        $this->assertStringContainsString('device wifi connect', $runner->commands[3]->describe());
+        $this->assertJoinReplacesProfile($runner, 'AlphaNet-foiEmE', '66666666-6666-6666-6666-666666666666', 1);
 
         foreach ($runner->commands as $recorded) {
             foreach ($recorded->arguments as $argument) {
@@ -224,20 +235,18 @@ final class WiFiTest extends TestCase
     {
         $runner = new FakeCommandRunner([
             'connection show' => self::LINUX_FIXTURES . '/Profiles.txt',
+            'connection show uuid' => ['output' => '', 'exit' => 10],
+            'connection show uuid 55555555' => "infrastructure\nBELL340\n",
+            'connection show uuid 66666666' => "infrastructure\nAlphaNet-foiEmE\n",
             'connection delete' => '',
+            'connection modify' => '',
             'device wifi connect' => '',
         ]);
         $wifi = new WiFi(new NmcliBackend($runner));
 
         $wifi->connect($this->sampleNetwork('AlphaNet-foiEmE'), Credentials::password('hunter2'), new Device('wlan0'));
 
-        $this->assertCount(3, $runner->commands);
-        $this->assertStringContainsString('connection show', $runner->commands[0]->describe());
-        $this->assertSame(
-            ['connection', 'delete', 'uuid', '66666666-6666-6666-6666-666666666666'],
-            $runner->commands[1]->arguments,
-        );
-        $this->assertStringContainsString('device wifi connect', $runner->commands[2]->describe());
+        $this->assertJoinReplacesProfile($runner, 'AlphaNet-foiEmE', '66666666-6666-6666-6666-666666666666', 0);
 
         foreach ($runner->commands as $recorded) {
             foreach ($recorded->arguments as $argument) {
@@ -254,19 +263,10 @@ final class WiFiTest extends TestCase
 
         $wifi->connectTo('BELL340', Credentials::password('p w'), new Device('wlan0'));
 
-        $this->assertCount(3, $runner->commands);
-        $this->assertStringContainsString('connection show', $runner->commands[0]->describe());
-        $this->assertSame(
-            ['connection', 'delete', 'uuid', '55555555-5555-5555-5555-555555555555'],
-            $runner->commands[1]->arguments,
-        );
+        $this->assertJoinReplacesProfile($runner, 'BELL340', '55555555-5555-5555-5555-555555555555', 0);
 
-        $command = $runner->commands[2];
+        $command = $runner->commands[5];
 
-        $this->assertSame(
-            ['-w', '10', '--ask', 'device', 'wifi', 'connect', 'BELL340', 'ifname', 'wlan0'],
-            $command->arguments,
-        );
         $this->assertSame('p w' . "\n", $command->stdin);
         $this->assertTrue($command->stdinIsSecret);
 

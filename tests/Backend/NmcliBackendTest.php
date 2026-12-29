@@ -45,6 +45,11 @@ final class NmcliBackendTest extends TestCase
             'connection show BELL340' => "BELL340\n",
             'connection show Cafe: Corner' => "Cafe Corner Wifi\n",
             'connection show Hotspot' => "femus-setup\n",
+            'connection show uuid 11111111' => "infrastructure\nHome\n",
+            'connection show uuid 33333333' => "infrastructure\nCafe Corner Wifi\n",
+            'connection show uuid 55555555' => "infrastructure\nBELL340\n",
+            'connection show uuid 66666666' => "infrastructure\nAlphaNet-foiEmE\n",
+            'connection modify' => '',
             'connection delete' => '',
             'connection down' => '',
             'connection add' => '',
@@ -77,7 +82,7 @@ final class NmcliBackendTest extends TestCase
                 'wifi',
                 'list',
             ],
-            ['LANG' => 'C'],
+            ['LC_ALL' => 'C'],
         );
 
         $this->assertSame($expected->describe(), $runner->last()->describe());
@@ -103,18 +108,18 @@ final class NmcliBackendTest extends TestCase
         $runner = $this->runner();
         $backend = new NmcliBackend($runner);
 
-        $backend->connect('Home', Credentials::password('p w'), new Device('wlan0'));
+        $backend->connect('New', Credentials::password('p w'), new Device('wlan0'));
 
-        $command = $runner->last();
+        $command = $runner->commands[count($runner->commands) - 2]; // the rename is the last one
 
         $this->assertSame(
-            ['-w', '10', '--ask', 'device', 'wifi', 'connect', 'Home', 'ifname', 'wlan0'],
-            $command->arguments,
+            ['-w', '15', '--ask', 'device', 'wifi', 'connect', 'New', 'ifname', 'wlan0', 'name'],
+            array_slice($command->arguments, 0, -1),
         );
         $this->assertSame([], $command->secretIndexes);
         $this->assertSame('p w' . "\n", $command->stdin);
         $this->assertTrue($command->stdinIsSecret);
-        $this->assertSame(['LANG' => 'C'], $command->env);
+        $this->assertSame(['LC_ALL' => 'C'], $command->env);
 
         foreach ($runner->commands as $recorded) {
             foreach ($recorded->arguments as $argument) {
@@ -124,70 +129,136 @@ final class NmcliBackendTest extends TestCase
         }
     }
 
-    /**
-     * `--ask` only prompts when nmcli holds no secret of its own for the
-     * SSID already; a saved profile with a stale passphrase would otherwise
-     * make nmcli silently reuse it and ignore a freshly typed, corrected
-     * one. So a passphrase-carrying connect() first deletes any existing
-     * profile for the SSID, then runs the `--ask` connect — in exactly that
-     * order, and the passphrase appears in no argument of either command.
-     */
-    #[Test]
-    public function connect_with_a_passphrase_deletes_any_saved_profile_first(): void
+    /** @return list<string> every nmcli call but the profile lookups, as one string each, with the generated name replaced */
+    private static function changes(FakeCommandRunner $runner): array
     {
-        $runner = $this->runner();
-        $backend = new NmcliBackend($runner);
-
-        $backend->connect('Home', Credentials::password('p w'), new Device('wlan0'));
-
-        $this->assertCount(3, $runner->commands);
-
-        $this->assertSame(['-t', '-f', 'NAME,UUID,TYPE', 'connection', 'show'], $runner->commands[0]->arguments);
-
-        // The VPN that is also called "Home" is not a Wi-Fi profile and stays.
-        $delete = $runner->commands[1];
-        $this->assertSame(
-            ['connection', 'delete', 'uuid', '11111111-1111-1111-1111-111111111111'],
-            $delete->arguments,
-        );
-        $this->assertSame(['LANG' => 'C'], $delete->env);
-        $this->assertNull($delete->stdin);
-
-        $connect = $runner->commands[2];
-        $this->assertSame(
-            ['-w', '10', '--ask', 'device', 'wifi', 'connect', 'Home', 'ifname', 'wlan0'],
-            $connect->arguments,
+        $calls = array_map(
+            static fn (Command $command): string => (string) preg_replace(
+                '/php-wifi-[0-9a-f-]{36}/',
+                'TEMPORARY',
+                implode(' ', $command->arguments),
+            ),
+            $runner->commands,
         );
 
-        foreach ($runner->commands as $recorded) {
-            foreach ($recorded->arguments as $argument) {
-                $this->assertStringNotContainsString('p w', $argument);
-            }
-        }
+        return array_values(array_filter($calls, static fn (string $call): bool => !str_contains($call, 'connection show')));
     }
 
     /**
-     * Neither the profile listing nor the delete may fail connect(): their
-     * results are never turned into an exception.
+     * `--ask` only prompts when nmcli holds no secret of its own for the
+     * SSID already, so a join with a passphrase must not land on a saved
+     * profile. It gets a name of its own, and the saved one goes only after
+     * the join has worked. The VPN also called "Home" stays.
      */
     #[Test]
-    public function connect_ignores_a_profile_delete_that_fails(): void
+    public function connect_with_a_passphrase_replaces_a_saved_profile_once_the_join_has_worked(): void
+    {
+        $runner = $this->runner();
+
+        (new NmcliBackend($runner))->connect('Home', Credentials::password('p w'), new Device('wlan0'));
+
+        $this->assertSame([
+            '-w 15 --ask device wifi connect Home ifname wlan0 name TEMPORARY',
+            'connection delete uuid 11111111-1111-1111-1111-111111111111',
+            'connection modify id TEMPORARY connection.id Home',
+        ], self::changes($runner));
+
+        foreach ($runner->commands as $recorded) {
+            $this->assertSame(['LC_ALL' => 'C'], $recorded->env);
+            $this->assertStringNotContainsString('p w', implode(' ', $recorded->arguments));
+        }
+    }
+
+    /** Raspberry Pi Imager's profiles: measured on the Pi, nmcli used the old key and refused the right passphrase. */
+    #[Test]
+    public function connect_with_a_passphrase_finds_a_saved_profile_by_its_ssid_whatever_its_name(): void
+    {
+        $runner = new FakeCommandRunner([
+            'NAME,UUID,TYPE connection show' => "netplan-wlan0-Home:77777777-0000-4000-8000-000000000000:802-11-wireless\nHome:88888888-0000-4000-8000-000000000000:802-11-wireless\n"
+                . "Hotspot:99999999-0000-4000-8000-000000000000:802-11-wireless\n",
+            'connection show uuid 77777777-0000-4000-8000-000000000000' => "infrastructure\nHome\n",
+            'connection show uuid 88888888-0000-4000-8000-000000000000' => "infrastructure\nSomewhere Else\n",
+            'connection show uuid 99999999-0000-4000-8000-000000000000' => "ap\nHome\n",
+            'device wifi connect' => '',
+            'connection delete' => '',
+            'connection modify' => '',
+        ]);
+
+        (new NmcliBackend($runner))->connect('Home', Credentials::password('p w'), new Device('wlan0'));
+
+        $this->assertSame([
+            '-w 15 --ask device wifi connect Home ifname wlan0 name TEMPORARY',
+            'connection delete uuid 77777777-0000-4000-8000-000000000000',
+            'connection modify id TEMPORARY connection.id Home',
+        ], self::changes($runner));
+    }
+
+    /** A mistyped passphrase must not cost the profile that works. */
+    #[Test]
+    public function connect_that_fails_deletes_only_the_profile_it_made(): void
+    {
+        $inner = new FakeCommandRunner([
+            'connection show uuid 77777777-0000-4000-8000-000000000000' => "infrastructure\nHome\n",
+            'device wifi connect' => [
+                'output' => 'Passwords or encryption keys are required to access the wireless network',
+                'exit' => 3,
+                'stderr' => 'Error: Timeout 10 sec expired.',
+            ],
+            'connection delete' => '',
+        ]);
+        $runner = new class ($inner) implements CommandRunner {
+            private string $name = '';
+
+            public function __construct(private readonly FakeCommandRunner $inner)
+            {
+            }
+
+            public function run(Command $command): CommandResult
+            {
+                if (in_array('NAME,UUID,TYPE', $command->arguments, true)) {
+                    $made = $this->name === '' ? '' : $this->name . ":88888888-0000-4000-8000-000000000000:802-11-wireless\n";
+
+                    return new CommandResult(0, "netplan-wlan0-Home:77777777-0000-4000-8000-000000000000:802-11-wireless\n" . $made, '');
+                }
+
+                if (in_array('name', $command->arguments, true)) {
+                    $this->name = $command->arguments[count($command->arguments) - 1];
+                }
+
+                return $this->inner->run($command);
+            }
+        };
+
+        try {
+            (new NmcliBackend($runner))->connect('Home', Credentials::password('p w'), new Device('wlan0'));
+            $this->fail('Expected WrongPassphrase to be thrown.');
+        } catch (WrongPassphrase) {
+            $this->assertSame([
+                '-w 15 --ask device wifi connect Home ifname wlan0 name TEMPORARY',
+                'connection delete uuid 88888888-0000-4000-8000-000000000000',
+            ], self::changes($inner));
+        }
+    }
+
+    /** Neither a failing delete nor a failing rename may turn a join that worked into an exception. */
+    #[Test]
+    public function connect_ignores_housekeeping_that_fails(): void
     {
         $runner = new FakeCommandRunner([
             'connection show' => self::FIXTURES . '/Profiles.txt',
-            'connection delete' => [
-                'output' => '',
-                'exit' => 10,
-                'stderr' => 'Error: unknown connection.',
-            ],
+            'connection show uuid' => ['output' => '', 'exit' => 10, 'stderr' => 'Error: no such connection profile.'],
+            'connection delete' => ['output' => '', 'exit' => 10, 'stderr' => 'Error: unknown connection.'],
+            'connection modify' => ['output' => '', 'exit' => 10, 'stderr' => 'Error: unknown connection.'],
             'device wifi connect' => '',
         ]);
-        $backend = new NmcliBackend($runner);
 
-        $backend->connect('Home', Credentials::password('p w'), new Device('wlan0'));
+        (new NmcliBackend($runner))->connect('Home', Credentials::password('p w'), new Device('wlan0'));
 
-        $this->assertCount(3, $runner->commands);
-        $this->assertSame(['-w', '10', '--ask', 'device', 'wifi', 'connect', 'Home', 'ifname', 'wlan0'], $runner->last()->arguments);
+        // A profile whose SSID cannot be read is not deleted, even when it is called "Home".
+        $this->assertSame([
+            '-w 15 --ask device wifi connect Home ifname wlan0 name TEMPORARY',
+            'connection modify id TEMPORARY connection.id Home',
+        ], self::changes($runner));
     }
 
     #[Test]
@@ -195,21 +266,18 @@ final class NmcliBackendTest extends TestCase
     {
         $runner = new FakeCommandRunner([
             'connection show' => ['output' => '', 'exit' => 8, 'stderr' => 'Error: NetworkManager is not running.'],
+            'connection modify' => '',
             'device wifi connect' => '',
         ]);
-        $backend = new NmcliBackend($runner);
 
-        $backend->connect('Home', Credentials::password('p w'), new Device('wlan0'));
+        (new NmcliBackend($runner))->connect('Home', Credentials::password('p w'), new Device('wlan0'));
 
-        $this->assertCount(2, $runner->commands);
-        $this->assertSame('connect', $runner->last()->arguments[5]);
+        $this->assertSame([
+            '-w 15 --ask device wifi connect Home ifname wlan0 name TEMPORARY',
+            'connection modify id TEMPORARY connection.id Home',
+        ], self::changes($runner));
     }
 
-    /**
-     * stdout and exit code as `nmcli -w 10 --ask device wifi connect` gave
-     * them on the Pi for a wrong passphrase: the secret is asked for a
-     * second time, in different words, and then the wait runs out.
-     */
     #[Test]
     public function connect_reports_a_wrong_passphrase(): void
     {
@@ -317,9 +385,12 @@ final class NmcliBackendTest extends TestCase
         $runner = $this->runner();
         $backend = new NmcliBackend($runner);
 
-        $backend->connect('Home', Credentials::password('hunter2'), new Device('wlan0'));
+        $backend->connect('New', Credentials::password('hunter2'), new Device('wlan0'));
 
-        $display = $runner->last()->toDisplay(Os::Linux);
+        $display = implode("\n", array_map(
+            static fn (Command $command): string => $command->toDisplay(Os::Linux),
+            $runner->commands,
+        ));
 
         $this->assertStringContainsString('***', $display);
         $this->assertStringNotContainsString('hunter2', $display);
@@ -354,7 +425,7 @@ final class NmcliBackendTest extends TestCase
         $backend->disconnect(new Device('wlan0'));
 
         $this->assertSame(['device', 'disconnect', 'wlan0'], $runner->last()->arguments);
-        $this->assertSame(['LANG' => 'C'], $runner->last()->env);
+        $this->assertSame(['LC_ALL' => 'C'], $runner->last()->env);
     }
 
     #[Test]
@@ -455,6 +526,16 @@ final class NmcliBackendTest extends TestCase
             ['connection', 'delete', 'uuid', '33333333-3333-3333-3333-333333333333'],
             $runner->last()->arguments,
         );
+    }
+
+    #[Test]
+    public function forget_finds_a_profile_by_its_ssid_whatever_its_name(): void
+    {
+        $runner = $this->runner();
+
+        (new NmcliBackend($runner))->forget('Cafe Corner Wifi');
+
+        $this->assertSame(['connection delete uuid 33333333-3333-3333-3333-333333333333'], self::changes($runner));
     }
 
     /** Deleting by name would take the VPN called "Home" along with the Wi-Fi profile. */
