@@ -12,6 +12,7 @@ use Sanchescom\WiFi\Exception\DeviceNotFound;
 use Sanchescom\WiFi\Exception\NetworkNotFound;
 use Sanchescom\WiFi\Exception\NoAddress;
 use Sanchescom\WiFi\Exception\PermissionDenied;
+use Sanchescom\WiFi\Exception\UnsupportedOperation;
 use Sanchescom\WiFi\Exception\WrongPassphrase;
 use Sanchescom\WiFi\Shell\Command;
 use Sanchescom\WiFi\Test\Support\FakeCommandRunner;
@@ -80,6 +81,9 @@ final class WpaCliBackendTest extends TestCase
             'select_network' => "OK\n",
             'enable_network' => "OK\n",
             'save_config' => "OK\n",
+            // In range, so connect() has no reason to treat it as hidden.
+            'scan_results' => "bssid / frequency / signal level / flags / ssid\n"
+                . "aa:bb:cc:dd:ee:ff\t2412\t-40\t[WPA2-PSK-CCMP][ESS]\tBELL340\n",
         ], $fixtures));
     }
 
@@ -218,15 +222,15 @@ final class WpaCliBackendTest extends TestCase
         $this->assertCount(4, $runner->commands);
         $this->assertEquals(new Command('which', ['wpa_cli'], ['PATH' => self::searchPath()]), $runner->commands[0]);
         $this->assertEquals(
-            new Command(self::WPA_CLI, ['-i', 'wlan0', 'scan'], ['LANG' => 'C']),
+            new Command(self::WPA_CLI, ['-i', 'wlan0', 'scan'], ['LC_ALL' => 'C']),
             $runner->commands[1],
         );
         $this->assertEquals(
-            new Command(self::WPA_CLI, ['-i', 'wlan0', 'scan_results'], ['LANG' => 'C']),
+            new Command(self::WPA_CLI, ['-i', 'wlan0', 'scan_results'], ['LC_ALL' => 'C']),
             $runner->commands[2],
         );
         $this->assertEquals(
-            new Command(self::WPA_CLI, ['-i', 'wlan0', 'status'], ['LANG' => 'C']),
+            new Command(self::WPA_CLI, ['-i', 'wlan0', 'status'], ['LC_ALL' => 'C']),
             $runner->commands[3],
         );
         $this->assertSame(self::WPA_CLI, $runner->commands[1]->program);
@@ -453,11 +457,11 @@ final class WpaCliBackendTest extends TestCase
         $backend->connect('BELL340', Credentials::password('p w  p w '), new Device('wlan0'));
 
         $this->assertSame(
-            ['list_networks', 'add_network', '<stdin>', 'select_network 0', 'status', 'save_config'],
+            ['list_networks', 'scan_results', 'add_network', '<stdin>', 'select_network 0', 'status', 'save_config'],
             self::wpaCliCalls($runner),
         );
 
-        $script = $runner->commands[3];
+        $script = $runner->commands[4];
         $this->assertSame(self::WPA_CLI, $script->program);
         $this->assertSame(['-i', 'wlan0'], $script->arguments);
         $this->assertSame(
@@ -502,12 +506,139 @@ final class WpaCliBackendTest extends TestCase
 
         $this->assertSame(
             [
-                'list_networks', 'add_network', '<stdin>', 'select_network 3', 'status',
+                'list_networks', 'scan_results', 'add_network', '<stdin>', 'select_network 3', 'status',
                 'enable_network 1', 'enable_network 2',
                 'remove_network 0', 'remove_network 2', 'save_config',
             ],
-            array_slice(self::wpaCliCalls($runner), 0, 10),
+            array_slice(self::wpaCliCalls($runner), 0, 11),
         );
+    }
+
+    #[Test]
+    public function connect_looks_for_a_network_the_scan_does_not_list_as_a_hidden_one(): void
+    {
+        $fixtures = [
+            'list_networks' => '',
+            'add_network' => "3\n",
+            'set_network' => "OK\n",
+            'status' => "wpa_state=COMPLETED\nid=3\n",
+            'which' => ['output' => '', 'exit' => 1],
+        ];
+
+        foreach (['Hidden' => 1, 'BELL340' => 0] as $ssid => $expected) {
+            foreach ([Credentials::password('secret-secret'), Credentials::none()] as $credentials) {
+                $runner = self::runner($fixtures);
+                (new WpaCliBackend($runner, 'wlan0'))->connect($ssid, $credentials, new Device('wlan0'));
+                $calls = self::wpaCliCalls($runner);
+
+                $this->assertCount($expected, array_keys($calls, 'set_network 3 scan_ssid 1', true), $ssid);
+
+                if ($expected === 1) {
+                    $this->assertLessThan(
+                        array_search('select_network 3', $calls, true),
+                        array_search('set_network 3 scan_ssid 1', $calls, true),
+                    );
+                }
+            }
+        }
+    }
+
+    /** Measured: without this the join ran into the 21-second timeout with no reason given. */
+    #[Test]
+    public function connect_refuses_a_wpa3_only_network_before_adding_a_block(): void
+    {
+        $row = "aa:bb:cc:dd:ee:0%d\t2412\t-40\t[%s][ESS]\tNew\n";
+        $header = "bssid / frequency / signal level / flags / ssid\n";
+        $sae = $header . sprintf($row, 1, 'WPA2-SAE-CCMP');
+        $runner = self::runner(['list_networks' => '', 'scan_results' => $sae]);
+
+        try {
+            (new WpaCliBackend($runner, 'wlan0'))->connect('New', Credentials::password('secret-secret'), new Device('wlan0'));
+            $this->fail('Expected UnsupportedOperation to be thrown.');
+        } catch (UnsupportedOperation $exception) {
+            $this->assertStringContainsString('"New" accepts WPA3 only', $exception->getMessage());
+            $this->assertSame(['list_networks', 'scan_results'], self::wpaCliCalls($runner));
+        }
+
+        // One access point that also takes WPA2 is enough to try.
+        foreach ([$header . sprintf($row, 1, 'WPA2-PSK+SAE-CCMP'), $sae . sprintf($row, 2, 'WPA2-PSK-CCMP')] as $scan) {
+            $runner = self::runner([
+                'list_networks' => '',
+                'scan_results' => $scan,
+                'add_network' => "3\n",
+                'set_network' => "OK\n",
+                'status' => "wpa_state=COMPLETED\nid=3\n",
+                'which' => ['output' => '', 'exit' => 1],
+            ]);
+            (new WpaCliBackend($runner, 'wlan0'))->connect('New', Credentials::password('secret-secret'), new Device('wlan0'));
+            $this->assertContains('select_network 3', self::wpaCliCalls($runner));
+        }
+    }
+
+    /** Measured on a cold wpa_supplicant: the table is still empty when connect() first looks. */
+    #[Test]
+    public function connect_names_a_wpa3_only_network_that_shows_up_in_the_scan_only_during_the_join(): void
+    {
+        $runner = self::runner([
+            'list_networks' => '',
+            'scan_results' => ['', '', "aa:bb:cc:dd:ee:01\t2412\t-40\t[WPA2-SAE-CCMP][ESS]\tNew\n"],
+            ' scan' => "OK\n",
+            'add_network' => "3\n",
+            'set_network' => "OK\n",
+            'remove_network' => "OK\n",
+            'status' => "wpa_state=SCANNING\n",
+        ]);
+        $backend = new WpaCliBackend($runner, 'wlan0', 2, 1, sleep: static function (): void {
+        });
+
+        try {
+            $backend->connect('New', Credentials::password('secret-secret'), new Device('wlan0'));
+            $this->fail('Expected UnsupportedOperation to be thrown.');
+        } catch (UnsupportedOperation) {
+            $this->assertContains('remove_network 3', self::wpaCliCalls($runner));
+        }
+    }
+
+    /** An empty table says nothing about a network, so an ordinary one must not be saved as a hidden one. */
+    #[Test]
+    public function connect_scans_first_when_the_table_is_empty(): void
+    {
+        $runner = self::runner([
+            'list_networks' => '',
+            'scan_results' => ['', '', "aa:bb:cc:dd:ee:01\t2412\t-40\t[WPA2-PSK-CCMP][ESS]\tNew\n"],
+            ' scan' => "OK\n",
+            'add_network' => "3\n",
+            'set_network' => "OK\n",
+            'status' => "wpa_state=COMPLETED\nid=3\n",
+            'which' => ['output' => '', 'exit' => 1],
+        ]);
+        $backend = new WpaCliBackend($runner, 'wlan0', sleep: static function (): void {
+        });
+
+        $backend->connect('New', Credentials::password('secret-secret'), new Device('wlan0'));
+
+        $this->assertContains('scan', self::wpaCliCalls($runner));
+        $this->assertNotContains('set_network 3 scan_ssid 1', self::wpaCliCalls($runner));
+    }
+
+    /** What the scan shows afterwards must not replace a failure that has a reason of its own. */
+    #[Test]
+    public function connect_keeps_permission_denied_whatever_the_scan_shows_afterwards(): void
+    {
+        $runner = self::runner([
+            'list_networks' => '',
+            'scan_results' => ['', '', "aa:bb:cc:dd:ee:01\t2412\t-40\t[WPA2-SAE-CCMP][ESS]\tNew\n"],
+            ' scan' => "OK\n",
+            'add_network' => "3\n",
+            'set_network' => "OK\n",
+            'remove_network' => "OK\n",
+            'select_network' => ['output' => '', 'exit' => 255, 'stderr' => 'Permission denied'],
+        ]);
+        $backend = new WpaCliBackend($runner, 'wlan0', 2, 1, sleep: static function (): void {
+        });
+
+        $this->expectException(PermissionDenied::class);
+        $backend->connect('New', Credentials::password('secret-secret'), new Device('wlan0'));
     }
 
     /** C3: a passphrase that never associates must not cost the working block — nothing is removed or saved. */
@@ -533,7 +664,7 @@ final class WpaCliBackendTest extends TestCase
 
         $this->assertSame(
             [
-                'list_networks', 'add_network', '<stdin>', 'select_network 1',
+                'list_networks', 'scan_results', 'add_network', '<stdin>', 'select_network 1',
                 'status', 'list_networks', 'status', 'list_networks',
                 'enable_network 0', 'remove_network 1',
             ],
@@ -577,7 +708,7 @@ final class WpaCliBackendTest extends TestCase
         $this->assertSame(1, $sleeps, 'the second poll already had the answer');
         $this->assertSame(
             [
-                'list_networks', 'add_network', '<stdin>', 'select_network 1',
+                'list_networks', 'scan_results', 'add_network', '<stdin>', 'select_network 1',
                 'status', 'list_networks', 'status', 'list_networks',
                 'enable_network 0', 'remove_network 1',
             ],
@@ -622,7 +753,7 @@ final class WpaCliBackendTest extends TestCase
         $backend->connect('BELL340', Credentials::none(), new Device('wlan0'));
 
         $this->assertSame(
-            ['list_networks', 'add_network', 'set_network 0 ssid 42454c4c333430', 'set_network 0 key_mgmt NONE', 'select_network 0', 'status', 'save_config'],
+            ['list_networks', 'scan_results', 'add_network', 'set_network 0 ssid 42454c4c333430', 'set_network 0 key_mgmt NONE', 'select_network 0', 'status', 'save_config'],
             self::wpaCliCalls($runner),
         );
         foreach ($runner->commands as $command) {
@@ -745,8 +876,8 @@ final class WpaCliBackendTest extends TestCase
             $backend->connect('BELL340', Credentials::none(), new Device('wlan0'));
             $this->fail('Expected CommandFailed to be thrown.');
         } catch (CommandFailed) {
-            // which wpa_cli, list_networks, then the failing add_network attempt.
-            $this->assertCount(3, $runner->commands);
+            // which wpa_cli, list_networks, scan_results, then the failing add_network attempt.
+            $this->assertCount(4, $runner->commands);
         }
     }
 
@@ -849,7 +980,7 @@ final class WpaCliBackendTest extends TestCase
 
         $backend->connect('BELL340', Credentials::none(), new Device('wlan0'));
 
-        $this->assertCount(11, $runner->commands);
+        $this->assertCount(12, $runner->commands);
         $last = array_slice($runner->commands, -3);
         $this->assertEquals(new Command('which', ['dhcpcd'], ['PATH' => self::searchPath()]), $last[0]);
         $this->assertEquals(new Command('/sbin/dhcpcd', ['-U', 'wlan0']), $last[1]);
@@ -871,9 +1002,9 @@ final class WpaCliBackendTest extends TestCase
 
         $backend->connect('BELL340', Credentials::none(), new Device('wlan0'));
 
-        // which wpa_cli, list_networks, add_network, set_network (ssid, key_mgmt),
+        // which wpa_cli, list_networks, scan_results, add_network, set_network (ssid, key_mgmt),
         // select_network, status, save_config, "which dhcpcd", "dhcpcd -U wlan0" — nothing beyond that.
-        $this->assertCount(10, $runner->commands);
+        $this->assertCount(11, $runner->commands);
         $last = array_slice($runner->commands, -2);
         $this->assertEquals(new Command('which', ['dhcpcd'], ['PATH' => self::searchPath()]), $last[0]);
         $this->assertEquals(new Command('/sbin/dhcpcd', ['-U', 'wlan0']), $last[1]);
