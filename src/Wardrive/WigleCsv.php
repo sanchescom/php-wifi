@@ -38,8 +38,9 @@ final class WigleCsv
             }
 
             // A stranger's name that a spreadsheet would run as a formula. Left out, since wigle.net needs
-            // names as they are and an altered one would be wrong there.
-            if (preg_match('/^[=+\-@\t\r]/', $sighting->ssid) === 1) {
+            // names as they are and an altered one would be wrong there. Anywhere a cell could begin: some
+            // spreadsheets split at a semicolon as well.
+            if (preg_match('/(^|[;,\t\r\n])[\s"]*[=+\-@\t\r]/', $sighting->ssid) === 1) {
                 continue;
             }
 
