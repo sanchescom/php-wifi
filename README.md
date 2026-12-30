@@ -18,7 +18,13 @@ with no keyboard or screen — reachable: it rejoins the network on its own, and
 raises a provisioning hotspot when it cannot, leaving it up while someone is
 attached to it. `wifi provision` puts such a device on a network from a
 phone: a setup hotspot with a captive-portal page, and a failed join that says
-why. Every release is verified on real hardware before it is
+why.
+
+On a laptop, macOS or Linux, `wifi heatmap` makes a Wi-Fi heatmap of your home
+or office: walk around, click your place on the floor plan, and see where the
+signal is weak.
+
+Every release is verified on real hardware before it is
 tagged — the transcripts, and the defects those runs found, are in
 [`docs/verified-on.md`](docs/verified-on.md).
 
@@ -247,12 +253,14 @@ A `Response` is plain data (`status`, `headers`, `body`), so a framework can
 turn it into its own. Put these behind your application's authentication:
 `connect()` changes which network the device is on.
 
-## Where the Wi-Fi is weak: `wifi heatmap`
+## Wi-Fi heatmap over a floor plan: `wifi heatmap`
 
 ```
 $ wifi heatmap
 Heatmap: http://127.0.0.1:8765/ (Ctrl-C to stop)
 ```
+
+![Wi-Fi heatmap of a two-storey house: strong signal near the router in the basement, weak in the far corner upstairs](.github/wifi-heatmap.png)
 
 The page opens in the browser of the same computer. Load a picture of your
 floor plan, or start on the empty grid. Walk around with the laptop and click
