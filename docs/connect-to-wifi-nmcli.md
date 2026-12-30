@@ -23,8 +23,8 @@ You will often see the password given in the command itself:
 sudo nmcli device wifi connect "Home" password "my password"
 ```
 
-That works too, but the password stays in your shell history, and other users
-of the machine can see it in `ps` while the command runs.
+That works too, but your shell keeps the password in its history, and other
+users of the machine can read it in `ps` while the command runs.
 
 ## Useful commands
 
@@ -34,7 +34,7 @@ of the machine can see it in `ps` while the command runs.
 | See what you are connected to | `nmcli device status` |
 | List saved networks | `nmcli connection show` |
 | Use a certain Wi-Fi adapter | `sudo nmcli --ask device wifi connect "Home" ifname wlan0` |
-| Join a hidden network | `sudo nmcli --ask device wifi connect "Home" hidden yes` |
+| Join a hidden network (I have not tried this on a real one) | `sudo nmcli --ask device wifi connect "Home" hidden yes` |
 | Disconnect | `sudo nmcli device disconnect wlan0` |
 | Forget a network | `sudo nmcli connection delete "Home"` |
 | Turn the radio on | `sudo nmcli radio wifi on` |
@@ -46,8 +46,8 @@ Raspberry Pi and write down what it says.
 
 ### "Passwords or encryption keys are required to access the wireless network"
 
-If you see this after you typed a password, the password was refused.
-NetworkManager is asking for it again. On my Pi the message took about 9 seconds
+If you see this after you typed a password, the network refused it and
+NetworkManager is asking again. On my Pi the message took about 9 seconds
 to come. With a short timeout, such as `nmcli -w 10`, you may get only
 `Error: Timeout 10 sec expired.` and never learn the reason. I use 15 seconds.
 

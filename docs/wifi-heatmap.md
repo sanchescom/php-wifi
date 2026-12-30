@@ -41,10 +41,10 @@ For a second floor, save the map, press `Clear` and load the next plan.
 
 The numbers are in dBm and always negative. Closer to zero is stronger, so -42
 is a much better signal than -83. The colour scale is fixed from -85 to -35 dBm,
-so you can compare two maps.
+which lets you compare two maps.
 
-The colours between the points are an estimate. It knows nothing about walls,
-and places far from any point stay dark. More points make a better map.
+The tool guesses the colours between the points and knows nothing about walls.
+Places far from any point stay dark. More points make a better map.
 
 A laptop can switch between the router's 5 GHz and 2.4 GHz radios as you walk.
 Mine did, once. The map marks such a point, because its number does not compare
@@ -52,10 +52,12 @@ with the others.
 
 ## What it does not do
 
-- It measures signal strength. It does not test download speed.
-- It maps only the network the laptop is connected to.
-- It does not run on Windows. I have not tried the page in a browser on a Linux
-  desktop; on Linux I checked the readings on a Raspberry Pi.
+- Measure download speed. You get signal strength only.
+- Map other networks. It sees the one the laptop is connected to.
+- Run on Windows.
+
+I have not tried the page in a browser on a Linux desktop. On Linux I checked
+the readings on a Raspberry Pi.
 
 The plan and the points stay in your browser. The page answers only your own computer.
 

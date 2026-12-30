@@ -42,16 +42,16 @@ uses the last 9 seconds of each block, so its bars differ a little from the tabl
 Run 1 is short because the Pi has no battery-backed clock. Its time jumped by
 112 seconds in the middle of the run and the recording stopped early.
 
-Both runs missed the pass mark. Later I tried a longer window, and it got 15 of
-16 blocks right on run 2. On run 1 it got 5 of 10, no better than tossing a
-coin. I picked that window after seeing the data, so I don't count it.
+Both runs missed the pass mark. Later I tried a longer window. It got 15 of 16
+blocks right on run 2 and 5 of 10 on run 1, no better than tossing a coin. I
+picked that window after seeing the data, so I don't count it.
 
 ## What I don't know
 
 - Before run 2 I slowed the Pi's processor to 600 MHz, because my power supply
   was too weak. I don't know if that mattered.
 - I did not try 2.4 GHz, other rooms or a router in the same room.
-- Two short runs in one house say little about yours.
+- Two short runs in one house may say little about yours.
 
 If you try this, read the clock with `hrtime()` or another monotonic timer, or a
 time correction will spoil the recording as it did mine.

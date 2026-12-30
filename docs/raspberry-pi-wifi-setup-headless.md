@@ -1,16 +1,16 @@
 ---
 title: Set up Wi-Fi on a Raspberry Pi without a monitor or keyboard
-description: Three ways to get a headless Raspberry Pi onto Wi-Fi - Raspberry Pi Imager, a network cable, or a setup page on your phone served from the Pi's own hotspot.
+description: Get a headless Raspberry Pi onto Wi-Fi with Raspberry Pi Imager, with a network cable, or from your phone through a setup page on the Pi's own hotspot.
 ---
 
 # Set up Wi-Fi on a Raspberry Pi without a monitor or keyboard
 
 Which way is best depends on where the Pi is now.
 
-- **You are about to write the SD card.** Enter the network in Raspberry Pi Imager.
-- **The Pi is next to your router.** Plug in a cable and use SSH.
-- **The Pi will move to a place whose Wi-Fi you don't know.** Let it open its
-  own hotspot and set it up from a phone.
+- If you are about to write the SD card, enter the network in Raspberry Pi Imager.
+- If the Pi is next to your router, plug in a cable and use SSH.
+- If the Pi will move to a place whose Wi-Fi you don't know, let it open its own
+  hotspot and set it up from a phone.
 
 ## 1. Raspberry Pi Imager
 
@@ -81,12 +81,12 @@ network again. A
 [systemd unit](https://github.com/sanchescom/php-wifi/tree/master/examples/watch)
 is in the repository.
 
-## What I have not tested
+## Limits
 
-- An Android phone. The page has opened by itself on an iPhone.
-- Other boards. All of this ran on one Raspberry Pi 4 with Debian 13.
-- There is no ready systemd unit that starts `wifi provision` at boot. You have
-  to write your own.
+- I tested the setup page with an iPhone. I have not tried an Android phone.
+- I ran `wifi provision` on one Raspberry Pi 4 with Debian 13, no other board.
+- The repository has no systemd unit that starts `wifi provision` at boot, so
+  you have to write your own.
 
 If you don't want PHP on the device, look at
 [comitup](https://github.com/davesteele/comitup) or
