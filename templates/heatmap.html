@@ -94,7 +94,7 @@ function preparePlan(image) {
 
 let heatLayer = null;
 function draw(c = ctx) {
-  const unit = width / 1600;
+  const unit = Math.max(width, height) / 1600; // a tall plan is shown smaller, so its labels are drawn larger
   c.fillStyle = '#16171d'; c.fillRect(0, 0, width, height);
   if (!plan) {
     c.strokeStyle = '#26272f'; c.lineWidth = unit;
