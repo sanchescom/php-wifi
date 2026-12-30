@@ -260,6 +260,8 @@ $ wifi heatmap
 Heatmap: http://127.0.0.1:8765/ (Ctrl-C to stop)
 ```
 
+![Wi-Fi heatmap of a two-storey house: strong signal near the router in the basement, weak in the far corner upstairs](.github/wifi-heatmap.png)
+
 The page opens in the browser of the same computer. Load a picture of your
 floor plan, or start on the empty grid. Walk around with the laptop and click
 the place on the plan where you stand: each click takes five readings within
