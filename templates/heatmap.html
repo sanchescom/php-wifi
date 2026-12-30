@@ -106,10 +106,16 @@ function draw(c = ctx) {
   if (heatLayer) { c.imageSmoothingQuality = 'high'; c.drawImage(heatLayer, 0, 0, width, height); }
   if (plan) { c.globalCompositeOperation = 'screen'; c.drawImage(plan, 0, 0); c.globalCompositeOperation = 'source-over'; }
   c.textAlign = 'center'; c.font = `600 ${26 * unit}px system-ui, sans-serif`;
+  const several = links().length > 1; // then two neighbours may differ because the radio did, not the place
   for (const p of points) {
     c.beginPath(); c.arc(p.x, p.y, 9 * unit, 0, 7);
     c.fillStyle = '#fff'; c.fill(); c.lineWidth = 4 * unit; c.strokeStyle = '#111216'; c.stroke();
     c.lineWidth = 6 * unit; c.strokeText(Math.round(p.dbm), p.x, p.y - 20 * unit); c.fillText(Math.round(p.dbm), p.x, p.y - 20 * unit);
+    if (several) {
+      c.font = `${20 * unit}px system-ui, sans-serif`;
+      c.strokeText(p.link, p.x, p.y + 34 * unit); c.fillText(p.link, p.x, p.y + 34 * unit);
+      c.font = `600 ${26 * unit}px system-ui, sans-serif`;
+    }
   }
   if (busy && c === ctx) {
     c.beginPath(); c.arc(busy.x, busy.y, (14 + 18 * Math.abs(Math.sin(pulse / 250))) * unit, 0, 7);
@@ -130,11 +136,11 @@ function keep() {
 }
 
 function say(text, error = false) { $('status').textContent = text; $('status').className = error ? 'error' : ''; }
+const links = () => [...new Set(points.map(p => p.link))];
 function hint() {
-  const links = [...new Set(points.map(p => p.link))];
   say(!points.length ? 'Load a floor plan, stand somewhere, click that place on the plan. Hold still for a second.'
     : `${points.length} ${points.length === 1 ? 'point' : 'points'}. `
-      + (links.length > 1 ? `The computer switched radios on the way: ${links.join(', ')}.` : `Measured on ${links[0]}.`));
+      + (links().length > 1 ? `The computer switched radios on the way: ${links().join(', ')}.` : `Measured on ${links()[0]}.`));
 }
 
 async function read() {
@@ -206,7 +212,7 @@ $('save').addEventListener('click', () => {
   for (let dbm = WEAK; dbm <= STRONG; dbm += 10) c.fillText(dbm, left + span * (dbm - WEAK) / (STRONG - WEAK), top + 50);
   c.textAlign = 'left'; c.fillText('dBm', left + span + 34, top + 50);
   c.textAlign = 'right'; c.fillText(`${points.length} measured points, estimated in between`, width - 40, top + 18);
-  c.fillStyle = '#a3a1a8'; c.fillText('php-wifi · wifi heatmap', width - 40, top + 50);
+  c.fillStyle = '#a3a1a8'; c.fillText(`${links().length > 1 ? 'several radios' : links()[0]} · php-wifi heatmap`, width - 40, top + 50);
   out.toBlob(blob => {
     const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'wifi-heatmap.png'; link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
