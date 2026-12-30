@@ -1,0 +1,9 @@
+title: PHP WiFi
+description: PHP library and command-line tool for Wi-Fi on Linux, Raspberry Pi and macOS.
+url: https://sanchescom.github.io
+baseurl: /php-wifi
+theme: jekyll-theme-primer
+plugins:
+  - jekyll-seo-tag
+  - jekyll-sitemap
+  - jekyll-relative-links

@@ -266,6 +266,7 @@ The page opens in the browser of the same computer. Load a picture of your
 floor plan, or start on the empty grid. Walk around with the laptop and click
 the place on the plan where you stand: each click takes five readings within
 about a second and averages them. `Save PNG` gives you the map with its scale.
+Step by step: [Make a Wi-Fi heatmap of your home](https://sanchescom.github.io/php-wifi/wifi-heatmap.html).
 
 - It maps the network the computer is connected to. A laptop may switch
   between a router's 2.4 and 5 GHz radios on the way; the page says when it did.
