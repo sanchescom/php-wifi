@@ -9,3 +9,5 @@
 /phpstan.neon          export-ignore
 /phpunit.xml           export-ignore
 /examples              export-ignore
+/docs/images           export-ignore
+/docs/_config.yml      export-ignore
