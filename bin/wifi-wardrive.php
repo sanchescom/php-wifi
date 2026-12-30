@@ -19,8 +19,10 @@ if (file_exists(__DIR__ . '/../../vendor/autoload.php')) {
 }
 
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
+$host = $_SERVER['HTTP_HOST'] ?? '';
 
 (new LivePage((string) getenv('WIFI_WARDRIVE_FILE'), ShellCommandRunner::forCurrentOs()))->handle(
+    is_string($host) ? $host : '',
     (string) parse_url(is_string($uri) ? $uri : '/', PHP_URL_PATH),
     trim((string) file_get_contents('/proc/sys/kernel/random/boot_id')),
     hrtime(true) / 1e9,

@@ -37,6 +37,12 @@ final class WigleCsv
                 continue;
             }
 
+            // A stranger's name that a spreadsheet would run as a formula. Left out, since wigle.net needs
+            // names as they are and an altered one would be wrong there.
+            if (preg_match('/^[=+\-@\t\r]/', $sighting->ssid) === 1) {
+                continue;
+            }
+
             $rows[] = implode(',', [
                 $sighting->bssid,
                 self::quote($sighting->ssid),

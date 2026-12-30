@@ -211,6 +211,7 @@ final class SurveyTest extends TestCase
         $scans[100] = new Scan('boot', 250, self::START + 200, true, [
             new Sighting('02:00:00:00:02:00', $evil, 5180, -50, Security::WPA3),
             new Sighting('02:00:00:00:02:01', 'Shy_nomap', 5180, -50, Security::WPA3),
+            new Sighting('02:00:00:00:02:02', '=HYPERLINK("x")', 5180, -50, Security::WPA3),
         ]);
         $survey = Survey::of($scans, self::track(), 0.0);
 
@@ -221,6 +222,7 @@ final class SurveyTest extends TestCase
 
         $csv = WigleCsv::of($survey);
         $this->assertStringNotContainsString('_nomap', $csv);
+        $this->assertStringNotContainsString('HYPERLINK', $csv);
         $this->assertStringContainsString(
             '02:00:00:00:02:00,"</script><script>alert(1)</script>,""x""' . "\n" . '=1",[WPA3-SAE][ESS],'
             . '2027-01-15 08:03:20,36,5180,-50,',

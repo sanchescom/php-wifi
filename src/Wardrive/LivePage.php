@@ -21,8 +21,14 @@ final readonly class LivePage
     }
 
     /** @param float $now the monotonic clock, in seconds */
-    public function handle(string $path, string $boot, float $now): Response
+    public function handle(string $host, string $path, string $boot, float $now): Response
     {
+        // By address or local name only: a web page elsewhere could point a domain of its own at this device
+        // and read along through the phone's browser.
+        if (preg_match('/^(\d{1,3}(\.\d{1,3}){3}|localhost|[a-z0-9-]+\.local)(:\d+)?$/i', $host) !== 1) {
+            return Response::html('Open this page by the address of the device.', 403);
+        }
+
         return $path === '/' ? Response::html($this->render($boot, $now)) : Response::html('Not found.', 404);
     }
 

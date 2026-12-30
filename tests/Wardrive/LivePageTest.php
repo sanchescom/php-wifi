@@ -41,7 +41,7 @@ final class LivePageTest extends TestCase
     {
         $runner = new FakeCommandRunner(['vcgencmd' => 'throttled=' . $throttled . "\n"]);
 
-        return (new LivePage($this->file, $runner))->handle('/', 'now', $now)->body;
+        return (new LivePage($this->file, $runner))->handle('172.20.10.2:8080', '/', 'now', $now)->body;
     }
 
     #[Test]
@@ -65,6 +65,16 @@ final class LivePageTest extends TestCase
         $this->assertStringContainsString('Power: too low now', $this->page(103, '0x50005'));
         $this->assertStringContainsString('was too low before', $this->page(103, '0x50000'));
         $this->assertStringContainsString('Power: fine<', $this->page(103));
+    }
+
+    #[Test]
+    public function a_foreign_domain_pointed_at_the_device_gets_nothing(): void
+    {
+        $page = new LivePage($this->file, new FakeCommandRunner(['vcgencmd' => '']));
+        $status = static fn (string $host): int => $page->handle($host, '/', 'now', 103)->status;
+
+        $this->assertSame([403, 403, 403], array_map($status, ['evil.example:8080', '1.2.3.4.evil.example', '']));
+        $this->assertSame([200, 200], array_map($status, ['172.20.10.2:8080', 'femus-pi.local:8080']));
     }
 
     #[Test]
