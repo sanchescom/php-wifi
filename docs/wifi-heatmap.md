@@ -3,6 +3,9 @@ title: Make a Wi-Fi heatmap of your home from the command line
 description: A free, open-source Wi-Fi heatmap tool for macOS and Linux. Load a floor plan, walk around with a laptop, click where you stand and save the map as a PNG.
 image: /images/wifi-heatmap.png
 ---
+
+# Make a Wi-Fi heatmap of your home from the command line
+
 `wifi heatmap` shows where the Wi-Fi in a house or an office is weak. You walk
 around with a laptop, click your place on the floor plan, and the page colours
 the plan by signal strength. It is free, open source and runs on macOS and Linux.

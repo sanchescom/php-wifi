@@ -3,6 +3,9 @@ title: Can a Raspberry Pi detect motion from Wi-Fi signal strength?
 description: I tested Wi-Fi motion detection on a Raspberry Pi 4 with plain RSSI and no CSI. Two runs in one evening gave two different answers. The numbers and the method.
 image: /images/wifi-motion-chart.png
 ---
+
+# Can a Raspberry Pi detect motion from Wi-Fi signal strength?
+
 Not reliably, in my test. I ran it twice in one evening on a Raspberry Pi 4,
 using only the strength of the Wi-Fi signal (RSSI). Walking showed up in the
 second run and not in the first.

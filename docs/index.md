@@ -2,6 +2,9 @@
 title: PHP library and CLI for Wi-Fi
 description: Scan and join Wi-Fi networks from PHP, map the signal over a floor plan, run a hotspot and keep a headless Raspberry Pi online.
 ---
+
+# PHP library and CLI for Wi-Fi
+
 PHP WiFi scans and joins Wi-Fi networks from PHP code or from the command line.
 It drives `nmcli` or `wpa_cli` on Linux and `networksetup` on macOS. Windows
 has a backend too, but version 3 has never been run there.
