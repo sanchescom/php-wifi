@@ -265,9 +265,9 @@ about a second and averages them. `Save PNG` gives you the map with its scale.
   walls. Places far from any point stay dark. More points, better map.
 - The plan and the points stay in the browser. The page answers only this
   computer.
-- A plan loaded over the empty grid keeps the points you have; one loaded over
-  another plan starts a new map.
-- One map at a time. For a second floor, save the PNG, then load the next plan.
+- Loading a plan keeps the points you have, in the same place on the picture.
+- One map at a time. For a second floor, save the PNG, press `Clear`, then
+  load the next plan.
 
 The reading behind it is `$wifi->link()`, which does not scan:
 
