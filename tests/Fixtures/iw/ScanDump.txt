@@ -1,0 +1,100 @@
+# SYNTHETIC: addresses and names are invented, and 4 to 7 are not from the Raspberry Pi the layout comes from (iw 6.9).
+BSS 02:00:00:00:00:01(on wlan0) -- associated
+	last seen: 19398.958s [boottime]
+	TSF: 0 usec (0d, 00:00:00)
+	freq: 2412.0
+	beacon interval: 100 TUs
+	capability: ESS Privacy SpectrumMgmt RadioMeasure (0x1111)
+	signal: -46.00 dBm
+	last seen: 912 ms ago
+	SSID: Home
+	Supported rates: 1.0* 2.0* 5.5* 11.0* 18.0 24.0 36.0 54.0 
+	RSN:	 * Version: 1
+		 * Group cipher: CCMP
+		 * Pairwise ciphers: CCMP
+		 * Authentication suites: PSK
+		 * Capabilities: 16-PTKSA-RC 1-GTKSA-RC (0x000c)
+	BSS Load:
+		 * station count: 16
+BSS 02:00:00:00:00:02(on wlan0)
+	last seen: 19398.958s [boottime]
+	TSF: 0 usec (0d, 00:00:00)
+	freq: 5785.0
+	beacon interval: 100 TUs
+	capability: ESS Privacy SpectrumMgmt RadioMeasure (0x1111)
+	signal: -58.00 dBm
+	last seen: 912 ms ago
+	Supported rates: 1.0* 2.0* 5.5* 11.0* 18.0 24.0 36.0 54.0 
+	RSN:	 * Version: 1
+		 * Group cipher: CCMP
+		 * Pairwise ciphers: CCMP
+		 * Authentication suites: PSK
+		 * Capabilities: 16-PTKSA-RC 1-GTKSA-RC (0x000c)
+	BSS Load:
+		 * station count: 16
+BSS 02:00:00:00:00:03(on wlan0)
+	last seen: 19398.958s [boottime]
+	TSF: 0 usec (0d, 00:00:00)
+	freq: 2437.0
+	beacon interval: 100 TUs
+	capability: ESS Privacy SpectrumMgmt RadioMeasure (0x1111)
+	signal: -89.00 dBm
+	last seen: 12488 ms ago
+	SSID: Heard long ago
+	Supported rates: 1.0* 2.0* 5.5* 11.0* 18.0 24.0 36.0 54.0 
+	RSN:	 * Version: 1
+		 * Group cipher: CCMP
+		 * Pairwise ciphers: CCMP
+		 * Authentication suites: PSK
+		 * Capabilities: 16-PTKSA-RC 1-GTKSA-RC (0x000c)
+	BSS Load:
+		 * station count: 16
+BSS 02:00:00:00:00:04(on wlan0)
+	last seen: 19398.958s [boottime]
+	TSF: 0 usec (0d, 00:00:00)
+	freq: 2437.0
+	beacon interval: 100 TUs
+	capability: ESS ShortSlotTime (0x0401)
+	signal: -73.00 dBm
+	last seen: 300 ms ago
+	SSID: Caf\xc3\xa9 <b>
+	Supported rates: 1.0* 2.0* 5.5* 11.0* 18.0 24.0 36.0 54.0 
+BSS 02:00:00:00:00:05(on wlan0)
+	last seen: 19398.958s [boottime]
+	TSF: 0 usec (0d, 00:00:00)
+	freq: 5955
+	beacon interval: 100 TUs
+	capability: ESS Privacy (0x0011)
+	signal: -61.50 dBm
+	last seen: 300 ms ago
+	SSID: \x00\x00\x00
+	Supported rates: 1.0* 2.0* 5.5* 11.0* 18.0 24.0 36.0 54.0 
+	RSN:	 * Version: 1
+		 * Group cipher: CCMP
+		 * Pairwise ciphers: CCMP
+		 * Authentication suites: PSK SAE
+		 * Capabilities: 16-PTKSA-RC 1-GTKSA-RC (0x000c)
+	BSS Load:
+		 * station count: 16
+BSS 02:00:00:00:00:06(on wlan0)
+	last seen: 19398.958s [boottime]
+	TSF: 0 usec (0d, 00:00:00)
+	freq: 2462
+	beacon interval: 100 TUs
+	capability: ESS Privacy (0x0011)
+	signal: -70.00 dBm
+	last seen: 300 ms ago
+	SSID: Old
+	Supported rates: 1.0* 2.0* 5.5* 11.0* 18.0 24.0 36.0 54.0 
+	WPA:	 * Version: 1
+		 * Group cipher: TKIP
+BSS 02:00:00:00:00:07(on wlan0)
+	last seen: 19398.958s [boottime]
+	TSF: 0 usec (0d, 00:00:00)
+	freq: 2462
+	beacon interval: 100 TUs
+	capability: ESS Privacy (0x0011)
+	signal: -70.00 dBm
+	last seen: 300 ms ago
+	SSID: Older
+	Supported rates: 1.0* 2.0* 5.5* 11.0* 18.0 24.0 36.0 54.0 
