@@ -1,4 +1,5 @@
 {
     "SPAirPortDataType": "../../darwin/SystemProfiler.txt",
+    "osascript": {"output": "{\"dbm\":-56,\"band\":2,\"channel\":157}"},
     "listallhardwareports": "../../darwin/HardwarePorts.txt"
 }

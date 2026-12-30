@@ -4,3 +4,4 @@ parameters:
         - src
         - bin/wifi
         - bin/wifi-portal.php
+        - bin/wifi-heatmap.php

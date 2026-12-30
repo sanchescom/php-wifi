@@ -179,6 +179,9 @@ final class WiFiCli extends CLI
         );
 
         $this->registerProvision($options);
+
+        $options->registerCommand('heatmap', 'Open a page that maps the signal over a floor plan as you walk around');
+        $options->registerOption('port', 'Port the page is served on (default: 8765)', null, true, 'heatmap');
     }
 
     private function registerProvision(Options $options): void
@@ -254,6 +257,7 @@ final class WiFiCli extends CLI
             'hotspot' => $this->cmdHotspot($options),
             'watch' => $this->cmdWatch($options),
             'provision' => $this->cmdProvision($options),
+            'heatmap' => $this->cmdHeatmap($options),
             default => throw new InvalidArgument('No known command was given; see --help.'),
         };
     }
@@ -666,6 +670,65 @@ final class WiFiCli extends CLI
         if ($localName !== null) {
             echo sprintf('The device answers to %s on that network.', $localName) . PHP_EOL;
         }
+    }
+
+    /** Serves the page until Ctrl-C, which the terminal sends to the web server as well. */
+    private function cmdHeatmap(Options $options): void
+    {
+        $port = $this->optInt($options, 'port', 8765);
+
+        if ($port < 1 || $port > 65535) {
+            throw new InvalidArgument('heatmap: --port must be 1–65535.');
+        }
+
+        $this->wifi->link(); // fails here, not in the browser, where the platform or a tool is missing
+
+        $address = '127.0.0.1:' . $port;
+        $server = proc_open(
+            [PHP_BINARY, '-S', $address, dirname(__DIR__, 2) . '/bin/wifi-heatmap.php'],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+
+        if ($server === false) {
+            throw new InvalidArgument('heatmap: could not start the web server.');
+        }
+
+        // Ctrl-C reaches the web server by itself; a stop sent to this process alone has to be passed on.
+        if (function_exists('pcntl_async_signals')) {
+            pcntl_async_signals(true);
+            pcntl_signal(SIGTERM, static fn () => proc_terminate($server));
+        }
+
+        // The first line says whether it listens; after it only the request log follows.
+        $started = (string) fgets($pipes[2]);
+
+        if (!str_contains($started, 'started')) {
+            proc_close($server);
+
+            throw new InvalidArgument('heatmap: ' . trim($started));
+        }
+
+        echo sprintf('Heatmap: http://%s/ (Ctrl-C to stop)', $address) . PHP_EOL;
+
+        if ($this->commandRunner === null) {
+            // Best effort: without a desktop the address above is all there is.
+            $open = Os::current() === Os::Darwin ? 'open' : 'xdg-open';
+            exec(sprintf('%s http://%s/ > /dev/null 2>&1', $open, $address));
+        }
+
+        // Reads the request log away, so the server never blocks on a full pipe. In short waits: a signal
+        // is only handled between them.
+        while (!feof($pipes[2])) {
+            $read = [$pipes[2]];
+            $write = $except = null;
+
+            if (@stream_select($read, $write, $except, 1) > 0) {
+                fgets($pipes[2]);
+            }
+        }
+
+        proc_close($server);
     }
 
     /** Twelve characters without the look-alikes (0/O, 1/l/I), easy to type from a screen. */

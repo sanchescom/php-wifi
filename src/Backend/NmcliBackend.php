@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sanchescom\WiFi\Backend;
 
 use RuntimeException;
+use Sanchescom\WiFi\Backend\Linux\ToolPath;
 use Sanchescom\WiFi\Exception\CommandFailed;
 use Sanchescom\WiFi\Exception\DeviceNotFound;
 use Sanchescom\WiFi\Exception\NetworkNotFound;
@@ -13,6 +14,7 @@ use Sanchescom\WiFi\Exception\PermissionDenied;
 use Sanchescom\WiFi\Exception\UnsupportedOperation;
 use Sanchescom\WiFi\Exception\WiFiException;
 use Sanchescom\WiFi\Exception\WrongPassphrase;
+use Sanchescom\WiFi\Parser\Iw\LinkParser;
 use Sanchescom\WiFi\Parser\Nmcli\ConnectionListParser;
 use Sanchescom\WiFi\Parser\Nmcli\DeviceListParser;
 use Sanchescom\WiFi\Parser\Nmcli\ListParser;
@@ -27,6 +29,7 @@ use Sanchescom\WiFi\Value\Device;
 use Sanchescom\WiFi\Value\Hotspot;
 use Sanchescom\WiFi\Value\HotspotConfig;
 use Sanchescom\WiFi\Value\KnownNetwork;
+use Sanchescom\WiFi\Value\Link;
 use Sanchescom\WiFi\Value\NetworkCollection;
 
 /**
@@ -34,7 +37,7 @@ use Sanchescom\WiFi\Value\NetworkCollection;
  * carries `LC_ALL=C` so parser output stays locale-independent: `LANG=C`
  * alone loses to an `LC_ALL` inherited from the caller's environment.
  */
-final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHotspot
+final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHotspot, SupportsLink
 {
     private const HOTSPOT_CONNECTION_NAME = 'Hotspot';
 
@@ -194,6 +197,19 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
 
         return (new DeviceListParser())->parse($result->stdout)
             ?? throw DeviceNotFound::onThisSystem('nmcli reported no Wi-Fi device');
+    }
+
+    /**
+     * Through `iw`, not `nmcli`: `nmcli device wifi list` prints what the last
+     * scan heard, which can be half a minute old, and only as a percentage.
+     */
+    public function link(): ?Link
+    {
+        $iw = (new ToolPath($this->runner))->require('iw');
+
+        return (new LinkParser())->parse(
+            $this->run(new Command($iw, ['dev', $this->detectDevice()->name, 'link']))->stdout,
+        );
     }
 
     /** @return list<KnownNetwork> */

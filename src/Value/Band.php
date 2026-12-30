@@ -49,6 +49,18 @@ enum Band: string
         };
     }
 
+    /** The channel whose centre is $mhz, or null when this band has none there. */
+    public function channelForFrequency(int $mhz): ?int
+    {
+        foreach (range(1, 233) as $channel) {
+            if ($this->frequencyForChannel($channel) === $mhz) {
+                return $channel;
+            }
+        }
+
+        return null;
+    }
+
     private static function fiveGhz(int $channel): ?int
     {
         // [first channel, last channel, step] blocks of the 2.x table:

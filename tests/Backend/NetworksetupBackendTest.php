@@ -13,6 +13,7 @@ use Sanchescom\WiFi\Exception\NetworkNotFound;
 use Sanchescom\WiFi\Exception\PermissionDenied;
 use Sanchescom\WiFi\Shell\Command;
 use Sanchescom\WiFi\Test\Support\FakeCommandRunner;
+use Sanchescom\WiFi\Value\Band;
 use Sanchescom\WiFi\Value\Credentials;
 use Sanchescom\WiFi\Value\Device;
 use Sanchescom\WiFi\Value\NetworkCollection;
@@ -48,6 +49,22 @@ final class NetworksetupBackendTest extends TestCase
         $this->assertCount(1, $runner->commands);
         $this->assertSame($expected->describe(), $runner->last()->describe());
         $this->assertSame($expected->env, $runner->last()->env);
+    }
+
+    #[Test]
+    public function link_reads_the_signal_band_and_channel_through_corewlan(): void
+    {
+        $runner = new FakeCommandRunner(['osascript' => '{"dbm":-56,"band":2,"channel":157}' . "\n"]);
+
+        $link = (new NetworksetupBackend($runner))->link();
+
+        $this->assertSame([-56.0, Band::GHz5, 157], [$link?->signal->dbm, $link?->band, $link?->channel]);
+    }
+
+    #[Test]
+    public function link_is_null_when_corewlan_prints_nothing(): void
+    {
+        $this->assertNull((new NetworksetupBackend(new FakeCommandRunner(['osascript' => "\n"])))->link());
     }
 
     #[Test]
