@@ -52,6 +52,16 @@ enum Band: string
     /** The channel whose centre is $mhz, or null when this band has none there. */
     public function channelForFrequency(int $mhz): ?int
     {
+        // Two that frequencyForChannel() leaves out, as no hotspot may use them: 6 GHz channel 2 is off
+        // that band's grid, and 5 GHz goes on to 177 in some countries.
+        if ($this === self::GHz6 && $mhz === 5935) {
+            return 2;
+        }
+
+        if ($this === self::GHz5 && $mhz === 5885) {
+            return 177;
+        }
+
         foreach (range(1, 233) as $channel) {
             if ($this->frequencyForChannel($channel) === $mhz) {
                 return $channel;

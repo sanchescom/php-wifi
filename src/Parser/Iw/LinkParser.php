@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace Sanchescom\WiFi\Parser\Iw;
 
+use Sanchescom\WiFi\Exception\UnsupportedOperation;
 use Sanchescom\WiFi\Value\Band;
 use Sanchescom\WiFi\Value\Link;
 use Sanchescom\WiFi\Value\Signal;
 
-/** Parses `iw dev <iface> link`; "Not connected." has no `signal:` line and gives null. */
+/** Parses `iw dev <iface> link`; "Not connected." gives null. */
 final class LinkParser
 {
     public function parse(string $output): ?Link
     {
         if (preg_match('/^\s*signal:\s*(-?\d+)\s*dBm/m', $output, $signal) !== 1) {
+            if (str_starts_with(ltrim($output), 'Connected to')) {
+                throw new UnsupportedOperation('The Wi-Fi driver does not report the signal of the connection.');
+            }
+
             return null;
         }
 

@@ -700,21 +700,29 @@ final class WiFiCli extends CLI
             pcntl_signal(SIGTERM, static fn () => proc_terminate($server));
         }
 
-        // The first line says whether it listens; after it only the request log follows.
-        $started = (string) fgets($pipes[2]);
+        // One line says that it listens, perhaps after warnings about php.ini. If none does, the server has
+        // exited, and its last line says why.
+        $last = '';
 
-        if (!str_contains($started, 'started')) {
-            proc_close($server);
+        while (!str_contains($last, ') started')) {
+            $line = fgets($pipes[2]);
 
-            throw new InvalidArgument('heatmap: ' . trim($started));
+            if ($line === false) {
+                proc_close($server);
+
+                throw new InvalidArgument('heatmap: ' . trim($last));
+            }
+
+            $last = $line;
         }
 
         echo sprintf('Heatmap: http://%s/ (Ctrl-C to stop)', $address) . PHP_EOL;
 
         if ($this->commandRunner === null) {
-            // Best effort: without a desktop the address above is all there is.
+            // Best effort: without a desktop the address above is all there is. In the background, since
+            // xdg-open may stay until the browser is closed.
             $open = Os::current() === Os::Darwin ? 'open' : 'xdg-open';
-            exec(sprintf('%s http://%s/ > /dev/null 2>&1', $open, $address));
+            exec(sprintf('%s http://%s/ > /dev/null 2>&1 &', $open, $address));
         }
 
         // Reads the request log away, so the server never blocks on a full pipe. In short waits: a signal

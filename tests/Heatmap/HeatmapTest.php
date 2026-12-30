@@ -55,6 +55,24 @@ final class HeatmapTest extends TestCase
     }
 
     #[Test]
+    public function a_driver_without_a_signal_is_not_taken_for_a_lost_connection(): void
+    {
+        $response = self::page("Connected to 02:00:00:00:00:01 (on wlan0)\n\tfreq: 5785\n")->handle('localhost', '/signal');
+
+        $this->assertSame(500, $response->status);
+        $this->assertStringContainsString('does not report the signal', $response->body);
+    }
+
+    #[Test]
+    public function channels_no_hotspot_may_use_are_still_named(): void
+    {
+        $this->assertSame(177, Band::GHz5->channelForFrequency(5885));
+        $this->assertSame(2, Band::GHz6->channelForFrequency(5935));
+        $this->assertSame(157, Band::GHz5->channelForFrequency(5785));
+        $this->assertNull(Band::GHz5->channelForFrequency(5786));
+    }
+
+    #[Test]
     public function a_missing_iw_is_named(): void
     {
         $this->expectException(CommandFailed::class);

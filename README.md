@@ -263,8 +263,8 @@ about a second and averages them. `Save PNG` gives you the map with its scale.
   between a router's 2.4 and 5 GHz radios on the way; the page says when it did.
 - Between the points the colours are an estimate that knows nothing about
   walls. Places far from any point stay dark. More points, better map.
-- The plan and the points stay in the browser. The page answers only this
-  computer.
+- The plan and the points stay in the browser, also after the command has
+  ended, until you press `Clear`. The page answers only this computer.
 - Loading a plan keeps the points you have, in the same place on the picture.
 - One map at a time. For a second floor, save the PNG, press `Clear`, then
   load the next plan.

@@ -57,6 +57,8 @@ const color = dbm => {
   return RAMP[i].map((c, k) => Math.round(c + (RAMP[i + 1][k] - c) * (at - i)));
 };
 
+const layerOf = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+
 // Between the points the value is a guess (inverse distance weighting, blind to walls), and it
 // fades out away from them: a place nobody stood in stays dark.
 function heat() {
@@ -71,14 +73,14 @@ function heat() {
     const alpha = Math.min(1, Math.max(0, 2 - nearest / reach));
     image.data.set([...color(sum / weights), alpha * 235], (y * w + x) * 4);
   }
-  const small = new OffscreenCanvas(w, h);
+  const small = layerOf(w, h);
   small.getContext('2d').putImageData(image, 0, 0);
   return small;
 }
 
 // The plan is drawn as light lines on dark, whatever it was: inverted once if it is a light picture.
 function preparePlan(image) {
-  const layer = new OffscreenCanvas(width, height), c = layer.getContext('2d', { willReadFrequently: true });
+  const width = image.width, height = image.height, layer = layerOf(width, height), c = layer.getContext('2d', { willReadFrequently: true });
   c.fillStyle = '#fff'; c.fillRect(0, 0, width, height); c.drawImage(image, 0, 0, width, height);
   const pixels = c.getImageData(0, 0, width, height), d = pixels.data;
   let light = 0;
@@ -128,7 +130,8 @@ function refresh() {
   if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
   heatLayer = points.length ? heat() : null;
   draw();
-  $('undo').disabled = $('clear').disabled = $('save').disabled = !points.length;
+  $('undo').disabled = $('save').disabled = !points.length;
+  $('clear').disabled = !points.length && !plan;
 }
 
 function keep() {
@@ -168,22 +171,26 @@ async function live() {
   }
 }
 
+const stop = () => { busy = null; document.body.classList.remove('busy'); };
+
 canvas.addEventListener('click', async event => {
   if (busy) return;
   const box = canvas.getBoundingClientRect();
-  busy = { x: (event.clientX - box.left) * width / box.width, y: (event.clientY - box.top) * height / box.height };
+  const spot = busy = { x: (event.clientX - box.left) * width / box.width, y: (event.clientY - box.top) * height / box.height };
   document.body.classList.add('busy'); say('Measuring. Hold still…');
   const spin = now => { if (busy) { pulse = now; draw(); requestAnimationFrame(spin); } };
   requestAnimationFrame(spin);
   try {
     const readings = [];
     for (let i = 0; i < SAMPLES; i++) { if (i) await wait(PAUSE); readings.push(await read()); }
-    points.push({ ...busy, dbm: readings.reduce((sum, r) => sum + r.dbm, 0) / SAMPLES, link: readings.at(-1).link });
+    if (busy !== spot) return; // the map was cleared or replaced meanwhile
+    points.push({ ...spot, dbm: readings.reduce((sum, r) => sum + r.dbm, 0) / SAMPLES, link: readings.at(-1).link });
     hint(); keep();
   } catch (error) {
+    if (busy !== spot) return;
     say(error instanceof TypeError ? 'No answer: is wifi heatmap still running in the terminal?' : error.message, true);
   }
-  busy = null; document.body.classList.remove('busy'); refresh();
+  stop(); refresh();
 });
 
 const load = url => new Promise((done, fail) => {
@@ -195,20 +202,25 @@ $('plan').addEventListener('change', async event => {
   if (!file) return;
   const url = URL.createObjectURL(file);
   try {
-    const image = await load(url), ratio = 1600 / image.naturalWidth;
-    const before = height;
-    width = 1600; height = Math.round(image.naturalHeight * ratio);
+    // 1600 wide; a plan much taller than that is fitted into the height and gets margins at the sides.
+    const image = await load(url), scale = Math.min(1600 / image.naturalWidth, 3200 / image.naturalHeight);
+    const w = image.naturalWidth * scale, copy = layerOf(1600, Math.max(1, Math.round(image.naturalHeight * scale)));
+    const c = copy.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 1600, copy.height); c.drawImage(image, (1600 - w) / 2, 0, w, copy.height);
+    plan = preparePlan(copy); planUrl = copy.toDataURL('image/jpeg', .85);
+    stop();
     // Kept, so a corrected plan does not cost the walk; Clear is what starts a new map.
-    points = points.map(p => ({ ...p, y: p.y * height / before }));
-    const copy = document.createElement('canvas'); copy.width = width; copy.height = height;
-    const c = copy.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, width, height); c.drawImage(image, 0, 0, width, height);
-    planUrl = copy.toDataURL('image/jpeg', .85); plan = preparePlan(copy);
+    points = points.map(p => ({ ...p, y: p.y * copy.height / height }));
+    width = 1600; height = copy.height;
     hint(); keep(); refresh();
   } catch { say('That file is not a picture the browser can show.', true); }
   URL.revokeObjectURL(url);
 });
 $('undo').addEventListener('click', () => { points.pop(); hint(); keep(); refresh(); });
-$('clear').addEventListener('click', () => { if (confirm('Remove every point?')) { points = []; hint(); keep(); refresh(); } });
+$('clear').addEventListener('click', () => { 
+  if (!confirm('Remove the points and the plan?')) return;
+  stop(); points = []; plan = planUrl = null; width = 1600; height = 1000;
+  localStorage.removeItem(KEY); hint(); refresh();
+});
 
 $('save').addEventListener('click', () => {
   const bar = 110, out = document.createElement('canvas'); out.width = width; out.height = height + bar;
