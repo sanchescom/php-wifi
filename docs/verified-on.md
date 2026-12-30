@@ -1270,3 +1270,55 @@ The Pi afterwards: radio disabled, no Wi-Fi profiles, `/etc/netplan` empty,
 - WPA3 on the Pi's own radio: no such network was at hand.
 - The setup hotspot on a Pi 3B, 3B+ or Zero W.
 - Windows and macOS are untouched by this release.
+
+---
+
+# Verified on real hardware — `wifi heatmap` (unreleased)
+
+Run on **2026-12-29** (the Pi's clock, in UTC, says 30 December) on the
+maintainer's Raspberry Pi 4 (Debian 13, NetworkManager 1.52.1, PHP 8.4.24) and
+on the maintainer's Mac. The suite on the Pi: `OK (525 tests, 1933 assertions)`.
+
+## `WiFi::link()` and `wifi heatmap` on both Linux backends
+
+The Pi joined the network with `wifi connect`, first through NetworkManager,
+then with NetworkManager stopped and `wpa_supplicant` driving the radio.
+`iw dev wlan0 link` was read next to every answer.
+
+| | `NmcliBackend`, as `femus` | `WpaCliBackend`, as root |
+| --- | --- | --- |
+| `link()`, three calls | 0.085–0.088 s | 0.049–0.052 s |
+| `/signal`, four requests | −53, −53, −55, −53 dBm | −53, −53, −52, −54 dBm |
+| `iw` right after each | −53, −53, −55, −53 dBm | −53, −53, −52, −54 dBm |
+| Band and channel | 5 GHz, 157 (`iw`: 5785.0 MHz) | the same |
+
+The rest was the same on both:
+
+```
+$ curl http://127.0.0.1:8790/signal
+{"dbm":-53,"band":"5","channel":157}                        [200]
+$ curl -H 'Host: evil.example' http://127.0.0.1:8790/signal
+{"error":"Wrong host."}                                     [403]
+$ wifi heatmap --port=8790      # a second one
+heatmap: [Wed Dec 30 03:38:29 2026] Failed to listen on 127.0.0.1:8790 (reason: Address already in use)
+[exit 1]
+# after the connection was dropped
+{"error":"This computer is not connected to Wi-Fi."}        [503]
+```
+
+A `SIGTERM` to `wifi heatmap` left no web server behind. The Pi afterwards:
+radio disabled, no Wi-Fi profiles.
+
+## The page, on a Mac
+
+The maintainer walked two floors of a house with a MacBook and a floor plan of
+each: 6 points on one, 7 on the other, −42 dBm in the room with the router,
+−83 dBm in the far corner of the floor above. At one point the Mac had moved
+from channel 157 to channel 1, and the map says so there.
+
+## Not verified
+
+- The page in a browser on a Linux desktop: the Pi has none, so there it was
+  read with `curl`.
+- Two Wi-Fi adapters in one computer. `link()` asks the one the other commands
+  use, connected or not.
