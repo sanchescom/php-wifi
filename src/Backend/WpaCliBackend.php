@@ -17,6 +17,7 @@ use Sanchescom\WiFi\Exception\PermissionDenied;
 use Sanchescom\WiFi\Exception\UnsupportedOperation;
 use Sanchescom\WiFi\Exception\WrongPassphrase;
 use Sanchescom\WiFi\Parser\Iw\DevParser;
+use Sanchescom\WiFi\Parser\Iw\LinkParser;
 use Sanchescom\WiFi\Parser\WpaCli\ListNetworksParser;
 use Sanchescom\WiFi\Parser\WpaCli\Printf;
 use Sanchescom\WiFi\Parser\WpaCli\ScanResultsParser;
@@ -31,6 +32,7 @@ use Sanchescom\WiFi\Value\Device;
 use Sanchescom\WiFi\Value\Hotspot;
 use Sanchescom\WiFi\Value\HotspotConfig;
 use Sanchescom\WiFi\Value\KnownNetwork;
+use Sanchescom\WiFi\Value\Link;
 use Sanchescom\WiFi\Value\Network;
 use Sanchescom\WiFi\Value\NetworkCollection;
 
@@ -63,7 +65,7 @@ use Sanchescom\WiFi\Value\NetworkCollection;
  * live in `/usr/bin` or `/bin`, which are always on PATH, so they need no
  * resolving.
  */
-final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHotspot
+final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHotspot, SupportsLink
 {
     private const HOSTAPD_PID_FILE = 'hostapd.pid';
 
@@ -431,6 +433,13 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
 
         return (new DevParser())->parse($result->stdout)
             ?? throw DeviceNotFound::onThisSystem('iw dev listed no wireless interface');
+    }
+
+    public function link(): ?Link
+    {
+        $command = new Command($this->resolvedPath('iw'), ['dev', $this->resolveInterface(), 'link']);
+
+        return (new LinkParser())->parse($this->run($command)->stdout);
     }
 
     /** @return list<KnownNetwork> */
@@ -817,15 +826,7 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
      */
     private function resolvedPath(string $name): string
     {
-        return $this->toolPath->resolve($name) ?? throw new CommandFailed(
-            new Command($name),
-            new CommandResult(127, '', ''),
-            sprintf(
-                '"%s" was not found in PATH or in the usual system directories '
-                . '(/usr/local/sbin, /usr/sbin, /sbin, /usr/local/bin, /usr/bin, /bin).',
-                $name,
-            ),
-        );
+        return $this->toolPath->require($name);
     }
 
     /**

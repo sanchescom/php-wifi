@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wi-Fi heatmap</title>
+<style>
+  :root { color-scheme: dark; --bg: #111216; --panel: #1b1c22; --ink: #f4f1ea; --dim: #a3a1a8; --accent: #ac89f4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
+         font: 15px/1.4 system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 18px; background: var(--panel); }
+  h1 { font-size: 18px; margin: 0 auto 0 0; }
+  button, label.button { font: inherit; color: var(--ink); background: #2b2c35; border: 0; border-radius: 8px;
+         padding: 8px 14px; cursor: pointer; }
+  button:hover, label.button:hover { background: #3a3b46; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.main { background: var(--accent); color: #16121f; font-weight: 600; }
+  :focus-visible, input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  #live { font-variant-numeric: tabular-nums; min-width: 210px; text-align: right; }
+  #live b { font-size: 24px; }
+  #live span { color: var(--dim); }
+  main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center;
+         padding: 14px; }
+  canvas { max-width: 100%; max-height: 100%; cursor: crosshair; border-radius: 10px; touch-action: manipulation; }
+  body.busy canvas { cursor: progress; }
+  footer { padding: 10px 18px; color: var(--dim); background: var(--panel); }
+  footer.error { color: #ffb3a7; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wi-Fi heatmap</h1>
+  <input type="file" id="plan" accept="image/*"><label class="button" for="plan">Load floor plan</label>
+  <button id="undo">Undo</button>
+  <button id="clear">Clear</button>
+  <button id="save" class="main">Save PNG</button>
+  <div id="live"><b>…</b></div>
+</header>
+<main><canvas id="map" aria-label="Floor plan. Click where you are standing to measure the signal there."></canvas></main>
+<footer id="status" role="status"></footer>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = $('map'), ctx = canvas.getContext('2d');
+const KEY = 'php-wifi-heatmap';
+// The scale is fixed, so two maps can be compared. Lightness only grows with the signal.
+const WEAK = -85, STRONG = -35;
+const RAMP = [[33, 15, 74], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 180, 40]];
+const SAMPLES = 5, PAUSE = 200;
+let points = [], plan = null, planUrl = null, width = 1600, height = 1000, busy = null, pulse = 0;
+
+const color = dbm => {
+  const at = Math.min(1, Math.max(0, (dbm - WEAK) / (STRONG - WEAK))) * (RAMP.length - 1);
+  const i = Math.min(RAMP.length - 2, Math.floor(at));
+  return RAMP[i].map((c, k) => Math.round(c + (RAMP[i + 1][k] - c) * (at - i)));
+};
+
+const layerOf = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+
+// Between the points the value is a guess (inverse distance weighting, blind to walls), and it
+// fades out away from them: a place nobody stood in stays dark.
+function heat() {
+  const w = 240, h = Math.max(1, Math.round(w * height / width)), scale = width / w;
+  const image = new ImageData(w, h), reach = Math.hypot(width, height) * 0.16;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let sum = 0, weights = 0, nearest = Infinity;
+    for (const p of points) {
+      const d = Math.hypot((x + .5) * scale - p.x, (y + .5) * scale - p.y), k = 1 / (d ** 3 + 1);
+      sum += k * p.dbm; weights += k; nearest = Math.min(nearest, d);
+    }
+    const alpha = Math.min(1, Math.max(0, 2 - nearest / reach));
+    image.data.set([...color(sum / weights), alpha * 235], (y * w + x) * 4);
+  }
+  const small = layerOf(w, h);
+  small.getContext('2d').putImageData(image, 0, 0);
+  return small;
+}
+
+// The plan is drawn as light lines on dark, whatever it was: inverted once if it is a light picture.
+function preparePlan(image) {
+  const width = image.width, height = image.height, layer = layerOf(width, height), c = layer.getContext('2d', { willReadFrequently: true });
+  c.fillStyle = '#fff'; c.fillRect(0, 0, width, height); c.drawImage(image, 0, 0, width, height);
+  const pixels = c.getImageData(0, 0, width, height), d = pixels.data;
+  let light = 0;
+  for (let i = 0; i < d.length; i += 4) light += d[i] + d[i + 1] + d[i + 2];
+  const invert = light / (d.length / 4 * 765) > .5;
+  for (let i = 0; i < d.length; i += 4) {
+    const grey = (d[i] + d[i + 1] + d[i + 2]) / 3;
+    d[i] = d[i + 1] = d[i + 2] = invert ? 255 - grey : grey;
+  }
+  c.putImageData(pixels, 0, 0);
+  return layer;
+}
+
+let heatLayer = null;
+function draw(c = ctx) {
+  const unit = Math.max(width, height) / 1600; // a tall plan is shown smaller, so its labels are drawn larger
+  c.fillStyle = '#16171d'; c.fillRect(0, 0, width, height);
+  if (!plan) {
+    c.strokeStyle = '#26272f'; c.lineWidth = unit;
+    c.beginPath();
+    for (let x = 0; x <= width; x += 100) { c.moveTo(x, 0); c.lineTo(x, height); }
+    for (let y = 0; y <= height; y += 100) { c.moveTo(0, y); c.lineTo(width, y); }
+    c.stroke();
+  }
+  if (heatLayer) { c.imageSmoothingQuality = 'high'; c.drawImage(heatLayer, 0, 0, width, height); }
+  if (plan) { c.globalCompositeOperation = 'screen'; c.drawImage(plan, 0, 0); c.globalCompositeOperation = 'source-over'; }
+  c.textAlign = 'center'; c.font = `600 ${26 * unit}px system-ui, sans-serif`;
+  const usual = links()[0]; // a point on another radio may differ because the radio did, not the place
+  c.lineJoin = 'round';
+  for (const p of points) {
+    c.beginPath(); c.arc(p.x, p.y, 9 * unit, 0, 7);
+    c.fillStyle = '#fff'; c.fill(); c.lineWidth = 4 * unit; c.strokeStyle = '#111216'; c.stroke();
+    c.lineWidth = 6 * unit; c.strokeText(Math.round(p.dbm), p.x, p.y - 20 * unit); c.fillText(Math.round(p.dbm), p.x, p.y - 20 * unit);
+    if (p.link !== usual) {
+      c.font = `${20 * unit}px system-ui, sans-serif`;
+      c.strokeText(p.link, p.x, p.y + 34 * unit); c.fillText(p.link, p.x, p.y + 34 * unit);
+      c.font = `600 ${26 * unit}px system-ui, sans-serif`;
+    }
+  }
+  if (busy && c === ctx) {
+    c.beginPath(); c.arc(busy.x, busy.y, (14 + 18 * Math.abs(Math.sin(pulse / 250))) * unit, 0, 7);
+    c.lineWidth = 5 * unit; c.strokeStyle = '#ac89f4'; c.stroke();
+  }
+}
+
+function refresh() {
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+  heatLayer = points.length ? heat() : null;
+  draw();
+  $('undo').disabled = $('save').disabled = !points.length;
+  $('clear').disabled = !points.length && !plan;
+}
+
+function keep() {
+  try { localStorage.setItem(KEY, JSON.stringify({ points, planUrl, width, height })); }
+  catch { say('The browser would not store this map: save the PNG before you close the page.', true); }
+}
+
+function say(text, error = false) { $('status').textContent = text; $('status').className = error ? 'error' : ''; }
+// Every radio the points were measured on, the commonest first.
+const links = () => {
+  const count = link => points.filter(p => p.link === link).length;
+  return [...new Set(points.map(p => p.link))].sort((a, b) => count(b) - count(a));
+};
+function hint() {
+  say(!points.length ? 'Load a floor plan, stand somewhere, click that place on the plan. Hold still for a second.'
+    : `${points.length} ${points.length === 1 ? 'point' : 'points'}. `
+      + (links().length > 1 ? `The computer switched radios on the way: ${links().join(', ')}.` : `Measured on ${links()[0]}.`));
+}
+
+async function read() {
+  const response = await fetch('/signal'), data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return { dbm: data.dbm, link: data.channel ? `channel ${data.channel} (${data.band} GHz)` : 'an unknown channel' };
+}
+const wait = ms => new Promise(done => setTimeout(done, ms));
+
+async function live() {
+  for (;;) {
+    if (!busy) try {
+      const now = await read();
+      $('live').innerHTML = '<b></b> <span></span>';
+      $('live').firstChild.textContent = `${Math.round(now.dbm)} dBm`; $('live').lastChild.textContent = now.link;
+    } catch (error) {
+      $('live').textContent = error instanceof TypeError ? 'wifi heatmap is not running' : error.message;
+    }
+    await wait(1000);
+  }
+}
+
+const stop = () => { busy = null; document.body.classList.remove('busy'); };
+
+canvas.addEventListener('click', async event => {
+  if (busy) return;
+  const box = canvas.getBoundingClientRect();
+  const spot = busy = { x: (event.clientX - box.left) * width / box.width, y: (event.clientY - box.top) * height / box.height };
+  document.body.classList.add('busy'); say('Measuring. Hold still…');
+  const spin = now => { if (busy) { pulse = now; draw(); requestAnimationFrame(spin); } };
+  requestAnimationFrame(spin);
+  try {
+    const readings = [];
+    for (let i = 0; i < SAMPLES; i++) { if (i) await wait(PAUSE); readings.push(await read()); }
+    if (busy !== spot) return; // the map was cleared or replaced meanwhile
+    points.push({ ...spot, dbm: readings.reduce((sum, r) => sum + r.dbm, 0) / SAMPLES, link: readings.at(-1).link });
+    hint(); keep();
+  } catch (error) {
+    if (busy !== spot) return;
+    say(error instanceof TypeError ? 'No answer: is wifi heatmap still running in the terminal?' : error.message, true);
+  }
+  stop(); refresh();
+});
+
+const load = url => new Promise((done, fail) => {
+  const image = new Image(); image.onload = () => done(image); image.onerror = fail; image.src = url;
+});
+
+$('plan').addEventListener('change', async event => {
+  const file = event.target.files[0]; event.target.value = '';
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  try {
+    // 1600 wide; a plan much taller than that is fitted into the height and gets margins at the sides.
+    const image = await load(url), scale = Math.min(1600 / image.naturalWidth, 3200 / image.naturalHeight);
+    const w = image.naturalWidth * scale, copy = layerOf(1600, Math.max(1, Math.round(image.naturalHeight * scale)));
+    const c = copy.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 1600, copy.height); c.drawImage(image, (1600 - w) / 2, 0, w, copy.height);
+    plan = preparePlan(copy); planUrl = copy.toDataURL('image/jpeg', .85);
+    stop();
+    // Kept, so a corrected plan does not cost the walk; Clear is what starts a new map.
+    points = points.map(p => ({ ...p, y: p.y * copy.height / height }));
+    width = 1600; height = copy.height;
+    hint(); keep(); refresh();
+  } catch { say('That file is not a picture the browser can show.', true); }
+  URL.revokeObjectURL(url);
+});
+$('undo').addEventListener('click', () => { points.pop(); hint(); keep(); refresh(); });
+$('clear').addEventListener('click', () => { 
+  if (!confirm('Remove the points and the plan?')) return;
+  stop(); points = []; plan = planUrl = null; width = 1600; height = 1000;
+  localStorage.removeItem(KEY); hint(); refresh();
+});
+
+$('save').addEventListener('click', () => {
+  const bar = 110, out = document.createElement('canvas'); out.width = width; out.height = height + bar;
+  const c = out.getContext('2d'); draw(c);
+  c.fillStyle = '#111216'; c.fillRect(0, height, width, bar);
+  const left = 40, span = 520, top = height + 26;
+  for (let i = 0; i < span; i++) { c.fillStyle = `rgb(${color(WEAK + (STRONG - WEAK) * i / span)})`; c.fillRect(left + i, top, 1.5, 22); }
+  c.fillStyle = '#f4f1ea'; c.font = '22px system-ui, sans-serif'; c.textAlign = 'center';
+  for (let dbm = WEAK; dbm <= STRONG; dbm += 10) c.fillText(dbm, left + span * (dbm - WEAK) / (STRONG - WEAK), top + 50);
+  c.textAlign = 'left'; c.fillText('dBm', left + span + 34, top + 50);
+  c.textAlign = 'right'; c.fillText(`${points.length} measured points, estimated in between`, width - 40, top + 18);
+  c.fillStyle = '#a3a1a8'; c.fillText(`${links()[0]}${links().length > 1 ? ' unless marked' : ''} · php-wifi heatmap`, width - 40, top + 50);
+  out.toBlob(blob => {
+    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'wifi-heatmap.png'; link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+});
+
+(async () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved) { ({ points, planUrl, width, height } = saved); if (planUrl) plan = preparePlan(await load(planUrl)); }
+  } catch { points = []; plan = planUrl = null; width = 1600; height = 1000; }
+  hint(); refresh(); live();
+})();
+</script>
+</body>
+</html>

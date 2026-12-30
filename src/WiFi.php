@@ -8,6 +8,7 @@ use Sanchescom\WiFi\Backend\Backend;
 use Sanchescom\WiFi\Backend\BackendFactory;
 use Sanchescom\WiFi\Backend\SupportsHotspot;
 use Sanchescom\WiFi\Backend\SupportsKnownNetworks;
+use Sanchescom\WiFi\Backend\SupportsLink;
 use Sanchescom\WiFi\Exception\InvalidArgument;
 use Sanchescom\WiFi\Exception\UnsupportedOperation;
 use Sanchescom\WiFi\Shell\CommandRunner;
@@ -16,6 +17,7 @@ use Sanchescom\WiFi\Value\Device;
 use Sanchescom\WiFi\Value\Hotspot;
 use Sanchescom\WiFi\Value\HotspotConfig;
 use Sanchescom\WiFi\Value\KnownNetwork;
+use Sanchescom\WiFi\Value\Link;
 use Sanchescom\WiFi\Value\Network;
 use Sanchescom\WiFi\Value\NetworkCollection;
 
@@ -85,6 +87,14 @@ final class WiFi
     public function device(): Device
     {
         return $this->backend->detectDevice();
+    }
+
+    /** The current connection's signal, without a scan; null when not connected. */
+    public function link(): ?Link
+    {
+        return $this->backend instanceof SupportsLink
+            ? $this->backend->link()
+            : throw UnsupportedOperation::by($this->backend::class, SupportsLink::class);
     }
 
     /** @return list<KnownNetwork> */

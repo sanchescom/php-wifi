@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.4.0] - 2026-12-29
+
+A map of the signal over a floor plan. Nothing breaks calling code. Verified
+live on the maintainer's Raspberry Pi and Mac — see
+[docs/verified-on.md](docs/verified-on.md). Not run: the page in a browser on a
+Linux desktop.
+
+### Added
+- **`wifi heatmap`** opens a page in the browser that maps the signal over a
+  floor plan: load a picture of the plan, walk around with the computer, click
+  where you stand, save the map as a PNG. macOS and Linux.
+- **`WiFi::link()`**: signal, band and channel of the current connection
+  without a scan, behind the new `Backend\SupportsLink`. On macOS it asks
+  CoreWLAN, needs no Location Services and takes under 0.1 s. On Linux it
+  needs `iw`.
+
 ## [3.3.1] - 2026-12-29
 
 Fixes for joining a network, found by running 3.3.0 against a Raspberry Pi set

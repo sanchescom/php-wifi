@@ -247,6 +247,38 @@ A `Response` is plain data (`status`, `headers`, `body`), so a framework can
 turn it into its own. Put these behind your application's authentication:
 `connect()` changes which network the device is on.
 
+## Where the Wi-Fi is weak: `wifi heatmap`
+
+```
+$ wifi heatmap
+Heatmap: http://127.0.0.1:8765/ (Ctrl-C to stop)
+```
+
+The page opens in the browser of the same computer. Load a picture of your
+floor plan, or start on the empty grid. Walk around with the laptop and click
+the place on the plan where you stand: each click takes five readings within
+about a second and averages them. `Save PNG` gives you the map with its scale.
+
+- It maps the network the computer is connected to. A laptop may switch
+  between a router's 2.4 and 5 GHz radios on the way; the page says when it did.
+- Between the points the colours are an estimate that knows nothing about
+  walls. Places far from any point stay dark. More points, better map.
+- The plan and the points stay in the browser, also after the command has
+  ended, until you press `Clear`. The page answers only this computer.
+- Loading a plan keeps the points you have, in the same place on the picture.
+- One map at a time. For a second floor, save the PNG, press `Clear`, then
+  load the next plan.
+
+The reading behind it is `$wifi->link()`, which does not scan:
+
+```php
+$link = $wifi->link();              // null when not connected
+$link?->signal->dbm;                // -56.0
+$link?->channel;                    // 157
+```
+
+It needs `iw` on Linux. Windows is not supported (`UnsupportedOperation`).
+
 ## The original demo: `examples/provision/`
 
 `examples/provision/` is the hand-assembled version `wifi provision` grew out

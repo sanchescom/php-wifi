@@ -15,16 +15,33 @@ use Sanchescom\WiFi\Shell\Command;
 use Sanchescom\WiFi\Shell\CommandResult;
 use Sanchescom\WiFi\Shell\CommandRunner;
 use Sanchescom\WiFi\Shell\Os;
+use Sanchescom\WiFi\Value\Band;
 use Sanchescom\WiFi\Value\Credentials;
 use Sanchescom\WiFi\Value\Device;
+use Sanchescom\WiFi\Value\Link;
 use Sanchescom\WiFi\Value\NetworkCollection;
+use Sanchescom\WiFi\Value\Signal;
 
 /**
  * macOS backend driving Wi-Fi through `networksetup` and `system_profiler`.
  * No known-networks or hotspot support is exposed on this platform.
+ *
+ * {@see self::link()} asks CoreWLAN through `osascript` instead: measured on
+ * macOS, that takes under 0.1 s where `system_profiler` took 8, and unlike the
+ * network's name the signal needs no Location Services.
  */
-final class NetworksetupBackend implements Backend
+final class NetworksetupBackend implements Backend, SupportsLink
 {
+    /** Prints nothing when the radio is off or not connected: CoreWLAN then gives no channel, or an RSSI of 0. */
+    private const LINK_SCRIPT = <<<'JS'
+        ObjC.import("CoreWLAN");
+        const wifi = $.CWWiFiClient.sharedWiFiClient.interface;
+        const channel = wifi.isNil() ? null : wifi.wlanChannel;
+        channel === null || channel.isNil() || Number(wifi.rssiValue) === 0 ? "" : JSON.stringify({
+            dbm: Number(wifi.rssiValue), band: Number(channel.channelBand), channel: Number(channel.channelNumber)
+        });
+        JS;
+
     public function __construct(private readonly CommandRunner $runner)
     {
     }
@@ -91,6 +108,27 @@ final class NetworksetupBackend implements Backend
 
         return (new HardwarePortsParser())->parse($result->stdout)
             ?? throw DeviceNotFound::onThisSystem('networksetup -listallhardwareports reported no Wi-Fi hardware port');
+    }
+
+    public function link(): ?Link
+    {
+        $output = $this->run(new Command('osascript', ['-l', 'JavaScript', '-e', self::LINK_SCRIPT]))->stdout;
+        $link = json_decode($output, true);
+
+        if (!is_array($link) || !is_int($link['dbm'] ?? null)) {
+            return null;
+        }
+
+        // CWChannelBand: 1 is 2.4 GHz, 2 is 5 GHz, 3 is 6 GHz.
+        $band = match ($link['band'] ?? null) {
+            1 => Band::GHz2_4,
+            2 => Band::GHz5,
+            3 => Band::GHz6,
+            default => null,
+        };
+        $channel = $link['channel'] ?? null;
+
+        return new Link(Signal::fromDbm((float) $link['dbm']), $band, is_int($channel) ? $channel : null);
     }
 
     private function run(Command $command): CommandResult

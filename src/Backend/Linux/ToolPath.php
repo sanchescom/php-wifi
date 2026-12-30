@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Sanchescom\WiFi\Backend\Linux;
 
+use Sanchescom\WiFi\Exception\CommandFailed;
 use Sanchescom\WiFi\Shell\Command;
+use Sanchescom\WiFi\Shell\CommandResult;
 use Sanchescom\WiFi\Shell\CommandRunner;
 
 /**
@@ -55,5 +57,23 @@ final class ToolPath
         $firstLine = trim($firstLine);
 
         return $this->cache[$name] = ($firstLine !== '' ? $firstLine : null);
+    }
+
+    /**
+     * {@see self::resolve()} for a tool the calling operation cannot do without.
+     *
+     * @throws CommandFailed when $name cannot be found
+     */
+    public function require(string $name): string
+    {
+        return $this->resolve($name) ?? throw new CommandFailed(
+            new Command($name),
+            new CommandResult(127, '', ''),
+            sprintf(
+                '"%s" was not found in PATH or in the usual system directories '
+                . '(/usr/local/sbin, /usr/sbin, /sbin, /usr/local/bin, /usr/bin, /bin).',
+                $name,
+            ),
+        );
     }
 }

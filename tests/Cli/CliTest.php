@@ -30,6 +30,19 @@ final class CliTest extends TestCase
     private const LINUX_WATCH_HOTSPOT_BUSY_FIXTURES = __DIR__ . '/../Fixtures/cli/linux-watch-hotspot-busy';
 
     #[Test]
+    public function heatmap_says_why_it_cannot_serve_the_page(): void
+    {
+        $taken = stream_socket_server('tcp://127.0.0.1:0');
+        $this->assertIsResource($taken);
+        $port = substr((string) strrchr((string) stream_socket_get_name($taken, false), ':'), 1);
+
+        $result = $this->runCli(['heatmap', '--port=' . $port], self::DARWIN_FIXTURES, 'Darwin');
+
+        $this->assertSame(1, $result['exit']);
+        $this->assertStringContainsString('Address already in use', $result['stderr']);
+    }
+
+    #[Test]
     public function list_unique_shows_four_rows_with_the_strongest_bell340_first(): void
     {
         $result = $this->runCli(['list', '--unique'], self::LINUX_FIXTURES, 'Linux');
