@@ -187,11 +187,14 @@ const load = url => new Promise((done, fail) => {
 
 $('plan').addEventListener('change', async event => {
   const file = event.target.files[0]; event.target.value = '';
-  if (!file || (points.length && !confirm('A new plan starts a new map. Drop the points you have?'))) return;
+  if (!file || (plan && points.length && !confirm('A new plan starts a new map. Drop the points you have?'))) return;
   const url = URL.createObjectURL(file);
   try {
     const image = await load(url), ratio = 1600 / image.naturalWidth;
-    width = 1600; height = Math.round(image.naturalHeight * ratio); points = [];
+    const before = height;
+    width = 1600; height = Math.round(image.naturalHeight * ratio);
+    // Points clicked on the empty grid stay where they were on it; those from another plan mean nothing here.
+    points = plan ? [] : points.map(p => ({ ...p, y: p.y * height / before }));
     const copy = document.createElement('canvas'); copy.width = width; copy.height = height;
     const c = copy.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, width, height); c.drawImage(image, 0, 0, width, height);
     planUrl = copy.toDataURL('image/jpeg', .85); plan = preparePlan(copy);
