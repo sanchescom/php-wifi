@@ -1273,7 +1273,7 @@ The Pi afterwards: radio disabled, no Wi-Fi profiles, `/etc/netplan` empty,
 
 ---
 
-# Verified on real hardware — `wifi heatmap` (unreleased)
+# Verified on real hardware — 3.4.0
 
 Run on **2026-12-29** (the Pi's clock, in UTC, says 30 December) on the
 maintainer's Raspberry Pi 4 (Debian 13, NetworkManager 1.52.1, PHP 8.4.24) and
