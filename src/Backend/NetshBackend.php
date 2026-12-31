@@ -16,6 +16,7 @@ use Sanchescom\WiFi\Shell\CommandRunner;
 use Sanchescom\WiFi\Shell\Os;
 use Sanchescom\WiFi\Value\Credentials;
 use Sanchescom\WiFi\Value\Device;
+use Sanchescom\WiFi\Value\Link;
 use Sanchescom\WiFi\Value\Network;
 use Sanchescom\WiFi\Value\NetworkCollection;
 use Sanchescom\WiFi\Value\Security;
@@ -26,7 +27,7 @@ use Sanchescom\WiFi\Value\Security;
  * `netsh wlan connect` can only join a network that already has a saved
  * profile.
  */
-final class NetshBackend implements Backend
+final class NetshBackend implements Backend, SupportsLink, SupportsRescan
 {
     /**
      * The one allowed composite command: it contains no user data, only a
@@ -103,6 +104,27 @@ final class NetshBackend implements Backend
 
         return (new InterfacesParser())->parse($result->stdout)->device
             ?? throw DeviceNotFound::onThisSystem('netsh wlan show interfaces listed no wireless interface');
+    }
+
+    public function link(): ?Link
+    {
+        $info = (new InterfacesParser())
+            ->parse($this->run(new Command('netsh', ['wlan', 'show', 'interfaces']))->stdout);
+
+        return $info->connectedBssid === null || $info->signal === null
+            ? null
+            : new Link($info->signal, $info->band, $info->channel);
+    }
+
+    public function rescan(): void
+    {
+        $this->runner->run(new Command('powershell', [
+            '-NoProfile',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-File',
+            dirname(__DIR__, 2) . '/bin/wifi-rescan.ps1',
+        ]));
     }
 
     private function run(Command $command): CommandResult

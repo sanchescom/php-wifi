@@ -6,6 +6,7 @@ namespace Sanchescom\WiFi\Test\Scanner;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Sanchescom\WiFi\Backend\NetshBackend;
 use Sanchescom\WiFi\Backend\NetworksetupBackend;
 use Sanchescom\WiFi\Scanner\ScannerPage;
 use Sanchescom\WiFi\Scanner\Survey;
@@ -163,6 +164,22 @@ final class ScannerTest extends TestCase
         $this->assertStringContainsString('"ssid":"AlphaNet-foiEmE"', $page->handle('localhost:8766', '/scan')->body);
         $this->assertSame(403, $page->handle('evil.example:8766', '/scan')->status);
         $this->assertSame(404, $page->handle('localhost', '/etc/passwd')->status);
+    }
+
+    #[Test]
+    public function on_windows_every_scan_of_the_page_first_makes_windows_look(): void
+    {
+        $runner = new FakeCommandRunner([
+            'wifi-rescan.ps1' => ['output' => '', 'exit' => 1], // refused by a policy: the old list will do
+            'networks mode=Bssid' => __DIR__ . '/../Fixtures/windows/Networks.txt',
+            'wlan show interfaces' => __DIR__ . '/../Fixtures/windows/Interfaces.txt',
+        ]);
+
+        $response = (new ScannerPage(new WiFi(new NetshBackend($runner))))->handle('localhost', '/scan');
+
+        $this->assertSame(200, $response->status);
+        $this->assertSame(['powershell', 'cmd', 'netsh'], array_column($runner->commands, 'program'));
+        $this->assertFileExists((string) array_slice($runner->commands[0]->arguments, -1)[0]);
     }
 
     #[Test]
