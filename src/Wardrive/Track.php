@@ -155,8 +155,8 @@ final readonly class Track
     /**
      * Metres. On a flat map, which is off by well under a metre over the few hundred metres asked about.
      *
-     * @param array{lat: float, lon: float, ...} $a
-     * @param array{lat: float, lon: float, ...} $b
+     * @param array{lat: float, lon: float, ...<string, mixed>} $a
+     * @param array{lat: float, lon: float, ...<string, mixed>} $b
      */
     public static function distance(array $a, array $b): float
     {
@@ -164,8 +164,8 @@ final readonly class Track
     }
 
     /**
-     * @param array{time: float, lat: float, lon: float, ...} $from
-     * @param array{time: float, lat: float, lon: float, ...} $to
+     * @param array{time: float, lat: float, lon: float, ...<string, mixed>} $from
+     * @param array{time: float, lat: float, lon: float, ...<string, mixed>} $to
      */
     private static function breaks(array $from, array $to): bool
     {

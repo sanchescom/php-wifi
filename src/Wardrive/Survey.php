@@ -210,10 +210,10 @@ final readonly class Survey
 
             for ($index = 1; $index < count($times); $index++) {
                 if ($times[$index]['time'] - $times[$index - 1]['time'] > self::SECOND_PASS_SECONDS) {
-                    $passes[] = [];
+                    $passes[] = [$times[$index]];
+                } else {
+                    $passes[count($passes) - 1][] = $times[$index];
                 }
-
-                $passes[count($passes) - 1][] = $times[$index];
             }
 
             if (count($passes) < 2) {
@@ -277,8 +277,8 @@ final readonly class Survey
     }
 
     /**
-     * @param list<array{lat: float, lon: float, ...}> $spots
-     * @param list<array{lat: float, lon: float, ...}> $ends
+     * @param list<array{lat: float, lon: float, ...<string, mixed>}> $spots
+     * @param list<array{lat: float, lon: float, ...<string, mixed>}> $ends
      */
     private static function anyNear(array $spots, array $ends, int $metres): bool
     {
@@ -294,7 +294,7 @@ final readonly class Survey
     }
 
     /**
-     * @param list<array{lat: float, lon: float, ...}> $ends
+     * @param list<array{lat: float, lon: float, ...<string, mixed>}> $ends
      * @return list<list<array{lat: float, lon: float}>>
      */
     private static function routeWithout(Track $track, array $ends, int $hideHome): array
