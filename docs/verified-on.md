@@ -1445,6 +1445,11 @@ connect, right passphrase: Connected to BELL340 via Wi-Fi (auto)   exit 0 in 3.6
 
 No profile file was left in the temporary folder.
 
+A code review after that led to changes in the Windows code, so all of this was
+run again on the final code, with the same results. The page of the scanner
+answered 6 scans in 32 seconds. `wifi heatmap` served its page and answered 60
+readings in 13 seconds, with long requests to fill the server's log.
+
 ## The Raspberry Pi
 
 ```
@@ -1477,3 +1482,4 @@ $ sudo wifi scanner --once
 - Windows 11, Windows in another language, and open, WEP or WPA3 networks on
   Windows.
 - The page of `wifi heatmap` in a browser on Windows.
+- Two Wi-Fi adapters in one Windows computer: tests only.
