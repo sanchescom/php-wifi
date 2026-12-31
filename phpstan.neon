@@ -5,3 +5,4 @@ parameters:
         - bin/wifi
         - bin/wifi-portal.php
         - bin/wifi-heatmap.php
+        - bin/wifi-wardrive.php

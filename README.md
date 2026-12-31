@@ -22,7 +22,8 @@ why.
 
 On a laptop, macOS or Linux, `wifi heatmap` makes a Wi-Fi heatmap of your home
 or office: walk around, click your place on the floor plan, and see where the
-signal is weak.
+signal is weak. `wifi wardrive` records the networks a Raspberry Pi hears from a
+car and puts them on a map, with the route from your phone.
 
 Every release is verified on real hardware before it is
 tagged — the transcripts, and the defects those runs found, are in
@@ -287,6 +288,29 @@ $link?->channel;                    // 157
 ```
 
 It needs `iw` on Linux. Windows is not supported (`UnsupportedOperation`).
+
+## Wardriving with a Raspberry Pi: `wifi wardrive`
+
+![Map of a shopping area with blue dots for secured and orange dots for open Wi-Fi networks along the streets](docs/images/wardriving-map.png)
+
+```
+$ sudo wifi wardrive record scans.jsonl                  # on the Pi, in the car
+$ wifi wardrive map scans.jsonl route.gpx --streets      # at home
+```
+
+The Pi writes down which networks it hears and when. The route comes from any
+phone app that exports GPX with times, so no GPS receiver is needed. `map` joins
+the two into one HTML file.
+Step by step: [Wardriving with a Raspberry Pi and a phone](https://sanchescom.github.io/php-wifi/wardriving-raspberry-pi.html).
+
+- Recording needs Linux, `iw` and root. The map can be made on macOS too, and
+  needs PHP's SimpleXML.
+- A dot is the spot on the road where the network was heard best, not the router.
+- `--streets` downloads the streets from OpenStreetMap, whose server then sees
+  the rough area. Without it nothing leaves your computer.
+- The map shows where you drove. Before you share it, add `--hide-home=500`.
+
+Options and a systemd unit: [`wifi wardrive`](#wifi-wardrive).
 
 ## The original demo: `examples/provision/`
 
@@ -623,7 +647,7 @@ then with a phone, and the replies `nmcli` and `wpa_supplicant` give to a
 wrong passphrase, which the typed failures are read from. Each release's
 section ends with what was not verified. For 3.3.1 it holds a profile written
 the way Raspberry Pi Imager does it, and hidden and WPA3 networks on virtual
-radios.
+radios. For 3.5.0 it holds a drive with 4357 access points.
 
 ## CLI reference
 
@@ -643,6 +667,8 @@ of this repository it is `php bin/wifi`.
 | `hotspot status` | — | Print `active` or `inactive` |
 | `provision` | `--ssid=`, `--password-file=`, `--port=`, `--timeout=`, `--channel=`, `--country=`, `--device=` | Raise a setup hotspot with a captive-portal page a phone uses to put the device on a network; exits 0 once it has joined, 1 after `--timeout` (default 900) seconds. Without `--ssid` the hotspot is `<hostname>-setup`; without `--password-file` a random passphrase is generated and printed |
 | `watch` | `--ssid=`, `--interval=`, `--retry=`, `--hotspot-ssid=`, `--hotspot-password-file=`, `--device=`, `--once` | Keep rejoining a network, raising a provisioning hotspot when it cannot (requires `SupportsHotspot`, i.e. either Linux backend) |
+| `wardrive record [file]` | `--device=`, `--port=` | Write down every network heard, to `scans.jsonl` unless a file is given, with a page for the phone (Linux, root) |
+| `wardrive map <recording> <route.gpx>` | `--output=`, `--streets`, `--hide-home=`, `--shift=`, `--wigle=` | Put the recorded networks on a map |
 
 `--device` is optional everywhere it appears; the wireless device is
 detected automatically when omitted.
@@ -779,6 +805,42 @@ WantedBy=multi-user.target
 As written it runs on every boot, also on a device that is already on its
 network. To run it only when needed, start it from whatever decides that —
 a button, or a check that no saved network could be joined.
+
+### `wifi wardrive`
+
+`wifi wardrive record [file]` scans about every two seconds until Ctrl-C and adds
+to the file if it exists. A page on port 8080 (`--port=`) shows a phone in the
+same network the count, the newest access points and, on a Raspberry Pi, whether
+the power is good. Anyone in that network can open the page. It takes no input.
+
+`wifi wardrive map <recording> <route.gpx>`:
+
+| Option | Default | |
+| --- | --- | --- |
+| `--output=` | `wardrive.html` | The file to write |
+| `--streets` | off | Draw the streets, downloaded from OpenStreetMap |
+| `--hide-home=` | off | Leave out this many metres around both ends of the route, and every phone and car |
+| `--shift=` | worked out from roads driven twice | Seconds to add to the time of the recording |
+| `--wigle=` | off | Also write a CSV file for wigle.net. Nothing is uploaded. Leaves out phones and cars, names with `_nomap`, and names a spreadsheet would run as a formula |
+
+A unit that records whenever the Pi has power:
+
+```ini
+# /etc/systemd/system/wifi-wardrive.service
+[Unit]
+Description=php-wifi: record networks from the car
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/opt/php-wifi/bin/wifi wardrive record /var/lib/wardrive/scans.jsonl
+StateDirectory=wardrive
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
 
 ### `wifi watch`
 

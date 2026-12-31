@@ -14,6 +14,7 @@ composer require sanchescom/php-wifi
 ```
 
 - [Make a Wi-Fi heatmap of your home from the command line](wifi-heatmap.md)
+- [Wardriving with a Raspberry Pi and a phone](wardriving-raspberry-pi.md)
 - [How to connect to Wi-Fi with nmcli, and what its errors mean](connect-to-wifi-nmcli.md)
 - [Set up Wi-Fi on a Raspberry Pi without a monitor or keyboard](raspberry-pi-wifi-setup-headless.md)
 - [Can a Raspberry Pi detect motion from Wi-Fi signal strength?](wifi-motion-detection-rssi.md)

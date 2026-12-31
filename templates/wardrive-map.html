@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wardrive map</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--tx:#191919;--t2:#666;--r0:#e6e6e6;--r1:#d2d2d2;--r2:#b8b8b8;--rt:#191919;--secured:#257de0;--open:#f47230;--moving:#00b894}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191919;--tx:#efefef;--t2:#9c9c9c;--r0:#2c2c2c;--r1:#3c3c3c;--r2:#545454;--rt:#efefef;--secured:#338ced;--open:#e76624;--moving:#00a888}}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;font:15px system-ui;background:var(--bg);color:var(--tx)}
+header{padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}h1{font-size:18px;margin:0}
+label{display:flex;gap:6px;align-items:center}i{width:11px;height:11px;border-radius:50%}
+input[type=search]{font:inherit;padding:5px 9px;width:190px}#c{flex:1;min-height:0;width:100%;cursor:grab;touch-action:none}
+#t{position:fixed;pointer-events:none;background:var(--bg);border:1px solid var(--r2);border-radius:6px;padding:7px 10px;display:none;max-width:380px;overflow-wrap:anywhere;white-space:pre-line}small{color:var(--t2);padding:6px 16px}
+</style><header><h1 id="h"></h1>
+<label><input type="checkbox" id="secured" checked><i style="background:var(--secured)"></i><span></span></label>
+<label><input type="checkbox" id="open" checked><i style="background:var(--open)"></i><span></span></label>
+<label><input type="checkbox" id="moving"><i style="background:var(--moving)"></i><span></span></label>
+<input type="search" id="q" placeholder="Find a network" aria-label="Find a network"></header>
+<canvas id="c"></canvas><div id="t"></div><small>A dot is the spot on the road where the network was heard best, not the router. Scroll to zoom.<span id="osm" hidden> Streets © OpenStreetMap contributors.</span></small>
+<script>
+const D=/*DATA*/null,$=i=>document.getElementById(i),c=$('c'),x=c.getContext('2d'),K=['secured','open','moving'],L={secured:'Secured',open:'Open',moving:'Cars and phones'};
+const A=[...D.route.flat(),...D.places],la0=A.reduce((s,p)=>s+p[0],0)/(A.length||1),kx=Math.cos(la0*Math.PI/180),pr=(a,o)=>[o*kx*111320,-a*111320];
+const N=D.places.map(n=>({p:pr(n[0],n[1]),s:n[2],d:n[3],f:n[4],sec:n[5],t:n[6]})),W=D.streets.map(w=>({c:w[0],n:w[1],p:w[2].map(q=>pr(...q))})),R=D.route.map(s=>s.map(q=>pr(...q)));
+$('h').textContent='Access points: '+N.length;K.forEach(k=>{$(k).parentNode.querySelector('span').textContent=L[k]+' '+N.filter(n=>n.t==k).length;$(k).onchange=draw});$('q').oninput=draw;$('osm').hidden=!D.streets.length;
+let z,ox,oy,w,h,hit=null;const vis=n=>$(n.t).checked&&n.s.toLowerCase().includes($('q').value.toLowerCase());
+function fit(){const a=A.length?A.map(q=>pr(q[0],q[1])):[[0,0]],X=a.map(p=>p[0]),Y=a.map(p=>p[1]),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y);z=Math.min(w/(x1-x0||1),h/(y1-y0||1),2)*.92;ox=w/2-(x0+x1)/2*z;oy=h/2-(y0+y1)/2*z}
+function size(){const r=devicePixelRatio;w=c.clientWidth;h=c.clientHeight;c.width=w*r;c.height=h*r;x.setTransform(r,0,0,r,0,0);z||fit();draw()}
+function line(p){x.beginPath();p.forEach((q,i)=>x[i?'lineTo':'moveTo'](q[0]*z+ox,q[1]*z+oy));x.stroke()}
+function draw(){const s=getComputedStyle(document.documentElement),v=k=>s.getPropertyValue(k);x.fillStyle=v('--bg');x.fillRect(0,0,w,h);x.lineJoin=x.lineCap='round';
+for(const k of[0,1,2]){x.strokeStyle=v('--r'+k);x.lineWidth=[1,2,3][k]*(z>.15?1.8:1);W.forEach(q=>q.c==k&&line(q.p))}
+x.strokeStyle=v('--rt');x.lineWidth=1.5;x.globalAlpha=.55;R.forEach(line);x.globalAlpha=1;
+const r=z>.15?6:4;for(const k of K){x.fillStyle=v('--'+k);x.strokeStyle=v('--bg');x.lineWidth=1.5;N.forEach(n=>{if(n.t!=k||!vis(n))return;x.beginPath();x.arc(n.p[0]*z+ox,n.p[1]*z+oy,n==hit?r+3:r,0,7);x.fill();x.stroke()})}
+if(z>.12){x.font='12px system-ui';x.fillStyle=v('--t2');const u=new Set,B=[];W.forEach(q=>{if(!q.n||u.has(q.n))return;const m=q.p[q.p.length>>1],a=m[0]*z+ox,b=m[1]*z+oy,l=x.measureText(q.n).width+8;if(a>0&&a+l<w&&b>16&&b<h&&!B.some(o=>a<o[0]+o[2]&&o[0]<a+l&&Math.abs(b-o[1])<16)){u.add(q.n);B.push([a,b,l]);x.fillText(q.n,a+4,b-4)}})}}
+let drag=null;c.onpointerdown=e=>{drag=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};c.onpointerup=()=>drag=null;
+c.onpointermove=e=>{const b=c.getBoundingClientRect(),X=e.clientX-b.left,Y=e.clientY-b.top;if(drag){ox+=e.clientX-drag[0];oy+=e.clientY-drag[1];drag=[e.clientX,e.clientY];$('t').style.display='none';return draw()}
+let m=14,f=null;N.forEach(n=>{if(!vis(n))return;const d=Math.hypot(n.p[0]*z+ox-X,n.p[1]*z+oy-Y);if(d<m){m=d;f=n}});if(f!=hit){hit=f;draw()}
+const t=$('t');t.style.display=f?'block':'none';if(f){const g=N.filter(n=>vis(n)&&Math.hypot(n.p[0]-f.p[0],n.p[1]-f.p[1])*z<6).sort((a,b)=>b.d-a.d);t.textContent='Access points here: '+g.length+'\n'+g.slice(0,10).map(n=>(n.s||'hidden')+' · '+(n.f>=5925?'6':n.f>4000?'5':'2.4')+' GHz · '+n.sec+' · '+n.d+' dBm').join('\n')+(g.length>10?'\n… and '+(g.length-10)+' more: zoom in':'');t.style.left=Math.min(e.clientX+14,innerWidth-390)+'px';t.style.top=Math.min(e.clientY+14,innerHeight-250)+'px'}};
+c.onpointerleave=()=>{$('t').style.display='none'};
+c.addEventListener('wheel',e=>{e.preventDefault();const b=c.getBoundingClientRect(),X=e.clientX-b.left,Y=e.clientY-b.top,f=Math.exp(-e.deltaY*.0015);ox=X-(X-ox)*f;oy=Y-(Y-oy)*f;z*=f;draw()},{passive:false});
+addEventListener('resize',size);matchMedia('(prefers-color-scheme:dark)').onchange=draw;size();
+</script></html>

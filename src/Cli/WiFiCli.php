@@ -182,6 +182,8 @@ final class WiFiCli extends CLI
 
         $options->registerCommand('heatmap', 'Open a page that maps the signal over a floor plan as you walk around');
         $options->registerOption('port', 'Port the page is served on (default: 8765)', null, true, 'heatmap');
+
+        WardriveCommand::register($options);
     }
 
     private function registerProvision(Options $options): void
@@ -258,6 +260,7 @@ final class WiFiCli extends CLI
             'watch' => $this->cmdWatch($options),
             'provision' => $this->cmdProvision($options),
             'heatmap' => $this->cmdHeatmap($options),
+            'wardrive' => $this->cmdWardrive($options),
             default => throw new InvalidArgument('No known command was given; see --help.'),
         };
     }
@@ -672,6 +675,31 @@ final class WiFiCli extends CLI
         }
     }
 
+    private function cmdWardrive(Options $options): void
+    {
+        $arguments = array_values(array_filter($options->getArgs(), is_string(...)));
+        $action = array_shift($arguments);
+        $text = fn (string $name): ?string => ($value = $this->optString($options, $name)) !== false ? $value : null;
+
+        match ($action) {
+            'record' => (new WardriveCommand())->record(
+                $this->commandRunner ?? ShellCommandRunner::forCurrentOs(),
+                $this->resolveDevice($options)[0]->name,
+                $arguments[0] ?? 'scans.jsonl',
+                $this->optInt($options, 'port', 8080),
+            ),
+            'map' => (new WardriveCommand())->map(
+                $arguments,
+                $text('output') ?? 'wardrive.html',
+                $text('wigle'),
+                $text('hide-home'),
+                $text('shift'),
+                (bool) $options->getOpt('streets'),
+            ),
+            default => throw new InvalidArgument('wardrive: the action must be record or map.'),
+        };
+    }
+
     /** Serves the page until Ctrl-C, which the terminal sends to the web server as well. */
     private function cmdHeatmap(Options $options): void
     {
@@ -1008,6 +1036,12 @@ final class WiFiCli extends CLI
     private static function normalizeHotspotArgv(): void
     {
         global $argv;
+
+        if (($argv[1] ?? null) === 'wardrive') {
+            $argv = [$argv[0], 'wardrive', ...WardriveCommand::optionsFirst(array_slice($argv, 2))];
+
+            return;
+        }
 
         if (($argv[1] ?? null) !== 'hotspot' || !isset($argv[2]) || $argv[2] === '' || $argv[2][0] === '-') {
             return;
