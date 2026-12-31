@@ -1322,3 +1322,71 @@ from channel 157 to channel 1, and the map says so there.
   read with `curl`.
 - Two Wi-Fi adapters in one computer. `link()` asks the one the other commands
   use, connected or not.
+
+---
+
+# Verified on real hardware — 3.5.0
+
+Run on **2026-12-30** on the maintainer's Raspberry Pi 4 (Debian 13,
+NetworkManager 1.52.1, PHP 8.4.24), joined to an iPhone's hotspot.
+
+## The drive, recorded with the prototype
+
+The Pi rode in a car on a power bank, and the iPhone recorded the route with
+Open GPX Tracker, about 60 km of it. This was the prototype of `wifi wardrive
+record`: the same scanning, in a script of its own. Its recording was then
+converted to the released format and read by the released `wifi wardrive map`:
+
+```
+$ wifi wardrive map scans.jsonl route.gpx --hide-home=500
+2513 access points on the map, 0 of them moving.
+1664 more were heard where the route has no points (18:58–19:50, 20:09–21:19, 21:23–22:49 UTC).
+Roads driven twice agree to within 28 m (time shifted by +1.0 s).
+Map: wardrive.html
+```
+
+Without `--hide-home` it is 2703 access points, 159 of them moving. The three
+gaps are stops and roads for which the maintainer had switched the route off.
+
+- 4357 access points heard, not counting those at home. The longest pause
+  between two scans was 11.5 s.
+- With the first cable the Pi reported low voltage (`0x50005`). With another one
+  it was `0x0` all day.
+- The Pi's clock was about 2.8 s off until it was set over the phone's
+  connection during the drive. The map uses the corrected time for the whole
+  recording. With the wrong time the two passes were 89 m apart.
+- Shops with a known address were 20 to 110 m from their dots.
+
+## The released command, on the Pi at home
+
+- Without root: a message that scanning needs root, exit code 3.
+- Port taken: exit code 1 with a message.
+- `iw` frozen on purpose: a gap of 11.3 s, then the recording went on.
+- The page asked for as `localhost` and by the Pi's address: 200. As
+  `evil.example`: 403.
+- The page's server killed: started again.
+
+As the systemd unit from the README, with the recorder killed after 20 seconds
+(`kill -9`):
+
+```
+active
+6 access points
+Recording, last scan 4 s ago
+Hearing now: 4 · open: 0 · scans: 9 · failed: 0
+Power: fine
+after kill: active, restarts 1
+8 access points
+Recording, last scan 1 s ago
+Hearing now: 4 · open: 0 · scans: 15 · failed: 0
+```
+
+It went on in the same file. After `systemctl stop` no process was left.
+
+## Not verified
+
+- The released `wifi wardrive record` in a moving car, or for longer than half a
+  minute.
+- The unit across a reboot of the Pi.
+- Uploading the CSV file to wigle.net.
+- Another Linux computer or another radio.

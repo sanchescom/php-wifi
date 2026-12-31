@@ -26,7 +26,7 @@ function draw(){const s=getComputedStyle(document.documentElement),v=k=>s.getPro
 for(const k of[0,1,2]){x.strokeStyle=v('--r'+k);x.lineWidth=[1,2,3][k]*(z>.15?1.8:1);W.forEach(q=>q.c==k&&line(q.p))}
 x.strokeStyle=v('--rt');x.lineWidth=1.5;x.globalAlpha=.55;R.forEach(line);x.globalAlpha=1;
 const r=z>.15?6:4;for(const k of K){x.fillStyle=v('--'+k);x.strokeStyle=v('--bg');x.lineWidth=1.5;N.forEach(n=>{if(n.t!=k||!vis(n))return;x.beginPath();x.arc(n.p[0]*z+ox,n.p[1]*z+oy,n==hit?r+3:r,0,7);x.fill();x.stroke()})}
-if(z>.12){x.font='12px system-ui';x.fillStyle=v('--t2');const u=new Set;W.forEach(q=>{if(!q.n||u.has(q.n))return;const m=q.p[q.p.length>>1],a=m[0]*z+ox,b=m[1]*z+oy;if(a>0&&a<w&&b>0&&b<h){u.add(q.n);x.fillText(q.n,a+4,b-4)}})}}
+if(z>.12){x.font='12px system-ui';x.fillStyle=v('--t2');const u=new Set,B=[];W.forEach(q=>{if(!q.n||u.has(q.n))return;const m=q.p[q.p.length>>1],a=m[0]*z+ox,b=m[1]*z+oy,l=x.measureText(q.n).width+8;if(a>0&&a+l<w&&b>16&&b<h&&!B.some(o=>a<o[0]+o[2]&&o[0]<a+l&&Math.abs(b-o[1])<16)){u.add(q.n);B.push([a,b,l]);x.fillText(q.n,a+4,b-4)}})}}
 let drag=null;c.onpointerdown=e=>{drag=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};c.onpointerup=()=>drag=null;
 c.onpointermove=e=>{const b=c.getBoundingClientRect(),X=e.clientX-b.left,Y=e.clientY-b.top;if(drag){ox+=e.clientX-drag[0];oy+=e.clientY-drag[1];drag=[e.clientX,e.clientY];$('t').style.display='none';return draw()}
 let m=14,f=null;N.forEach(n=>{if(!vis(n))return;const d=Math.hypot(n.p[0]*z+ox-X,n.p[1]*z+oy-Y);if(d<m){m=d;f=n}});if(f!=hit){hit=f;draw()}

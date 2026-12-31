@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.5.0] - 2026-12-30
+
+Wardriving with a Raspberry Pi and a phone. Nothing breaks calling code. Run
+live on the maintainer's Raspberry Pi, see
+[docs/verified-on.md](docs/verified-on.md). Not run: the released command in a
+moving car. The test drive was recorded with its prototype.
+
+### Added
+- **`wifi wardrive record`** (Linux, root) writes down every network the radio
+  hears, with a page for the phone in the car. It goes on after a hung `iw`, a
+  busy radio or a power cut.
+- **`wifi wardrive map`** joins the recording with a GPX route from a phone into
+  one HTML map. `--hide-home` leaves out both ends of the route, `--streets`
+  draws the streets, `--wigle` writes a CSV file for wigle.net. It corrects a
+  clock that was a few seconds off when some road was driven twice.
+
 ## [3.4.0] - 2026-12-29
 
 A map of the signal over a floor plan. Nothing breaks calling code. Verified

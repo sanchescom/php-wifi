@@ -79,13 +79,21 @@ WPA3 label, and reasons that got lost. Left open:
 ## 3.4.0 — shipped
 
 See CHANGELOG.md and docs/verified-on.md. `wifi heatmap` and `WiFi::link()`.
-`wifi doctor`, planned under this number, is next. Left open:
+`wifi doctor`, planned under this number, moved on. Left open:
 
 - With two Wi-Fi adapters `link()` asks the one the other commands use, even
   if the other one is connected.
 - The page has not been run in a browser on a Linux desktop.
 
-## 3.5.0 — `wifi doctor` and events
+## 3.5.0 — shipped
+
+See CHANGELOG.md and docs/verified-on.md. `wifi wardrive`. It went ahead of
+`wifi doctor` because far more people search for wardriving. Left open:
+
+- A drive with the released command. The one behind the map used a prototype.
+- A USB GPS receiver, for a drive without a phone.
+
+## 3.6.0 — `wifi doctor` and events
 
 - **`wifi doctor`**: explains why a device cannot get online, with the fix for
   each finding. Checks: rfkill block, unset country code, missing `netdev`
@@ -99,7 +107,7 @@ See CHANGELOG.md and docs/verified-on.md. `wifi heatmap` and `WiFi::link()`.
   blinking while the hotspot is up, solid when connected, fast on a failure.
   php-wifi does not depend on femus; the example only listens to the events.
 
-## 3.6.0 — `EspAtBackend` (experimental)
+## 3.7.0 — `EspAtBackend` (experimental)
 
 php-wifi through an ESP8266 (ESP-01S) running AT firmware over a serial port.
 The AT commands map almost one to one onto `Backend`: `AT+CWLAP` (scan, with
@@ -134,7 +142,7 @@ Not scheduled until someone asks for them.
 - **macOS CoreWLAN helper.** The only way to get real SSIDs and BSSIDs on
   macOS 14+ is a small signed Swift helper that talks to CoreWLAN and returns
   JSON; that is a different, platform-specific project. php-wifi ships the
-  best `system_profiler` can do and says so. 3.6.0's `EspAtBackend` offers
+  best `system_profiler` can do and says so. 3.7.0's `EspAtBackend` offers
   real SSIDs on macOS through hardware instead.
 - **A web dashboard.** A permanent web UI that can change Wi-Fi needs root
   and becomes the device's biggest attack surface: authentication, CSRF,
