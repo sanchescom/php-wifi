@@ -69,12 +69,12 @@ final class LocalPage
         }
 
         // Reads the request log away, so the server never blocks on a full pipe. In short waits: a signal
-        // is only handled between them.
+        // is only handled between them. Windows has no such signals, and cannot select on these pipes.
         while (!feof($pipes[2])) {
             $read = [$pipes[2]];
             $write = $except = null;
 
-            if (@stream_select($read, $write, $except, 1) > 0) {
+            if (Os::current() === Os::Windows || @stream_select($read, $write, $except, 1) > 0) {
                 fgets($pipes[2]);
             }
         }

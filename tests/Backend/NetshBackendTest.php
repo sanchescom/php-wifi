@@ -169,6 +169,10 @@ final class NetshBackendTest extends TestCase
         $this->assertStringContainsString('did not join "Home" within 15 seconds', (string) $join([$down, $down]));
         $this->assertNotNull($join([$up, $up, $down]), 'the old connection to the same network, still going down');
         $this->assertNotNull($join([$down, str_replace('Home', 'Other', $up)]));
+
+        $other = str_replace('Wireless', 'Second adapter', $up);
+        $this->assertNotNull($join([$other . $down]), 'another adapter is on the network');
+        $this->assertNull($join([str_replace('Wireless', 'Second adapter', $down) . $up]));
     }
 
     #[Test]

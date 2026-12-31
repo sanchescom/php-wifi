@@ -65,7 +65,7 @@ use Sanchescom\WiFi\Value\NetworkCollection;
  * live in `/usr/bin` or `/bin`, which are always on PATH, so they need no
  * resolving.
  */
-final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHotspot, SupportsLink
+final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHotspot, SupportsLink, SupportsRescan
 {
     private const HOSTAPD_PID_FILE = 'hostapd.pid';
 
@@ -152,6 +152,26 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
         $interface = $this->resolveInterface();
 
         return new NetworkCollection($this->markConnectedNetwork($this->scanInterface($interface), $interface));
+    }
+
+    /**
+     * `scan` only starts a search, and `scan_results` answers with the old rows until it is done, which
+     * nothing in `status` tells while connected. A sweep of both bands took the Pi up to 4.4 seconds.
+     */
+    public function rescan(): bool
+    {
+        try {
+            $this->wpaCli($this->resolveInterface(), 'scan');
+        } catch (CommandFailed $exception) {
+            // FAIL-BUSY: a search is already running, see scanInterface().
+            if (!str_contains($exception->result->stdout, 'FAIL-BUSY')) {
+                return false;
+            }
+        }
+
+        ($this->sleep)(5_000_000);
+
+        return true;
     }
 
     /** @return list<Network> what {@see self::scan()} describes, before the connected row is marked */

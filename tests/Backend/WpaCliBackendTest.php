@@ -2118,6 +2118,24 @@ final class WpaCliBackendTest extends TestCase
         $this->assertSame(['-i', 'wlan0', 'reconnect'], $runner->last()->arguments);
     }
 
+    #[Test]
+    public function rescan_waits_for_the_search_it_started_or_found_running(): void
+    {
+        $rescan = static function (array $answer): array {
+            $slept = 0;
+            $runner = self::runner(['scan' => $answer]);
+            $backend = new WpaCliBackend($runner, 'wlan0', sleep: static function (int $time) use (&$slept): void {
+                $slept += $time;
+            });
+
+            return [$backend->rescan(), $slept];
+        };
+
+        $this->assertSame([true, 5_000_000], $rescan(['output' => "OK\n"]));
+        $this->assertSame([true, 5_000_000], $rescan(['output' => "FAIL-BUSY\n"]));
+        $this->assertSame([false, 0], $rescan(['output' => "FAIL\n"]));
+    }
+
     /**
      * The wpa_cli calls in order, without the leading `-i <iface>`; a script
      * sent on stdin shows as `<stdin>`.

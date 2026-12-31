@@ -106,7 +106,7 @@ final class NetshBackend implements Backend, SupportsLink, SupportsRescan
             $profile->delete();
         }
 
-        $this->awaitJoin($ssid, $connect);
+        $this->awaitJoin($ssid, $device, $connect);
     }
 
     /**
@@ -115,13 +115,13 @@ final class NetshBackend implements Backend, SupportsLink, SupportsRescan
      *
      * @throws CommandFailed when Windows is not on the network in time
      */
-    private function awaitJoin(string $ssid, Command $connect): void
+    private function awaitJoin(string $ssid, Device $device, Command $connect): void
     {
         $seen = 0;
 
         for ($attempt = 0; $attempt < self::JOIN_ATTEMPTS; $attempt++) {
             ($this->sleep)(1);
-            $info = $this->interfaces();
+            $info = $this->interfaces($device);
             $seen = $info->connected && $info->connectedSsid === $ssid ? $seen + 1 : 0;
 
             if ($seen === 2) {
@@ -136,10 +136,11 @@ final class NetshBackend implements Backend, SupportsLink, SupportsRescan
         )), Os::Windows);
     }
 
-    private function interfaces(): InterfaceInfo
+    private function interfaces(?Device $only = null): InterfaceInfo
     {
         return (new InterfacesParser())->parse(
             $this->run(new Command('cmd', self::INTERFACES_COMMAND_ARGUMENTS))->stdout,
+            $only,
         );
     }
 

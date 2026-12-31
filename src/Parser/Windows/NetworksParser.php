@@ -36,7 +36,7 @@ use Sanchescom\WiFi\Value\Signal;
  */
 final class NetworksParser implements NetworkParser
 {
-    private const SSID_HEADER = '/^SSID\s+\d+\s*:\s*(.*)$/';
+    private const SSID_HEADER = '/^SSID\s+\d+\s*: ?(.*)$/';
 
     private const FIELD = '/^\s*(Authentication|Encryption|BSSID\s+\d+|Signal|Channel|Band)\s*:\s*(.+?)\s*$/';
 

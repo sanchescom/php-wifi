@@ -13,6 +13,7 @@ use Sanchescom\WiFi\Scanner\ScannerPage;
 use Sanchescom\WiFi\Scanner\Survey;
 use Sanchescom\WiFi\Test\Support\FakeCommandRunner;
 use Sanchescom\WiFi\Value\Band;
+use Sanchescom\WiFi\Value\Bssid;
 use Sanchescom\WiFi\Value\Network;
 use Sanchescom\WiFi\Value\NetworkCollection;
 use Sanchescom\WiFi\Value\Security;
@@ -99,6 +100,45 @@ final class ScannerTest extends TestCase
             'macOS hides the names',
             Survey::of(new NetworkCollection($networks))->toArray()['notes'][0],
         );
+    }
+
+    #[Test]
+    public function a_channel_outside_the_blocks_is_still_shown(): void
+    {
+        [$channels, $advice] = self::band(1, self::network('Home', 165, 90, true, Band::GHz5));
+
+        $this->assertSame(['36–48', '149–161', '165'], array_map(strval(...), array_keys($channels)));
+        $this->assertSame('Stay on channel 165. No other choice is clearly freer.', $advice);
+    }
+
+    #[Test]
+    public function an_access_point_heard_by_two_adapters_counts_once(): void
+    {
+        $heard = static fn (float $quality, bool $connected): Network => new Network(
+            ssid: 'Near',
+            ssidHidden: false,
+            bssid: Bssid::from('02:00:00:00:00:01'),
+            channel: 1,
+            band: Band::GHz2_4,
+            frequency: null,
+            signal: Signal::fromQuality($quality),
+            security: Security::WPA2,
+            securityFlags: '',
+            connected: $connected,
+        );
+
+        $this->assertSame(0.8, self::band(0, $heard(80, false), $heard(60, false))[0]['1']['load']);
+
+        $networks = Survey::of(new NetworkCollection([$heard(80, false), $heard(60, true)]))->toArray()['networks'];
+        $this->assertSame([[-60.0, true]], array_map(static fn (array $n): array => [$n['dbm'], $n['connected']], $networks));
+    }
+
+    #[Test]
+    public function no_control_byte_of_a_name_reaches_the_terminal(): void
+    {
+        $text = Survey::of(new NetworkCollection([self::network("A\x9b\x1b\u{9b}é", 1, 50)]))->text();
+
+        $this->assertStringContainsString('A???é', $text);
     }
 
     #[Test]

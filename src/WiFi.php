@@ -100,7 +100,7 @@ final class WiFi
 
     /**
      * Has the system look for networks before the next {@see self::scan()}: about three seconds with
-     * NetworkManager, five on Windows. Elsewhere `scan()` sees to it, and this does nothing.
+     * NetworkManager, five with `wpa_cli` and on Windows. Elsewhere `scan()` sees to it, and this does nothing.
      *
      * @return bool false when the system would not, and the next scan may be minutes old
      */

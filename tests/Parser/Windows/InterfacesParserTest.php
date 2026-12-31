@@ -56,6 +56,14 @@ final class InterfacesParserTest extends TestCase
         $this->assertNull($info->connectedSsid);
     }
 
+    #[Test]
+    public function spaces_at_the_ends_of_a_name_are_part_of_it(): void
+    {
+        $info = (new InterfacesParser())->parse("    Name    : Wi-Fi  \r\n    SSID    :  Home \r\n");
+
+        $this->assertSame(['Wi-Fi', ' Home '], [$info->device?->name, $info->connectedSsid]);
+    }
+
     private static function fixture(string $name): string
     {
         return (string) file_get_contents(self::FIXTURES . '/' . $name);

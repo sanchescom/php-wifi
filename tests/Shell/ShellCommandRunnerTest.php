@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sanchescom\WiFi\Test\Shell;
 
+use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -231,13 +232,44 @@ final class ShellCommandRunnerTest extends TestCase
     /**
      * PHP 8.2.18 and 8.3.6 began to escape `>` and `&` in arguments for cmd.exe (CVE-2024-1874), and
      * `cmd /c "chcp 65001 >nul & netsh …"` failed with "Parameter format not correct - >nul" on a real
-     * Windows 10. As one string the line reaches the shell as it is, here sh in place of cmd.exe.
+     * Windows 10. Here sh stands in for cmd.exe, and scripts for the programs.
      */
     #[Test]
-    public function on_windows_a_cmd_line_reaches_the_shell_unescaped(): void
+    #[RequiresOperatingSystem('Darwin|Linux')]
+    public function on_windows_only_the_two_netsh_lines_reach_the_shell_unescaped(): void
     {
-        $result = (new ShellCommandRunner(Os::Windows))->run(new Command('cmd', ['/c', 'echo no >/dev/null && echo yes']));
+        $directory = sys_get_temp_dir() . '/php-wifi-cmd-' . uniqid();
+        mkdir($directory);
 
-        $this->assertSame([0, "yes\n"], [$result->exitCode, $result->stdout]);
+        foreach (['chcp', 'netsh', 'cmd'] as $program) {
+            file_put_contents("$directory/$program", "#!/bin/sh\necho \"$program:\$*\"\n");
+            chmod("$directory/$program", 0755);
+        }
+
+        $before = (string) getcwd();
+        $path = (string) getenv('PATH');
+        chdir($directory);
+        putenv("PATH=$directory:$path");
+
+        try {
+            $run = static fn (string ...$arguments): string => trim(
+                (new ShellCommandRunner(Os::Windows))->run(new Command('cmd', array_values($arguments)))->stdout,
+            );
+
+            foreach (['networks mode=Bssid', 'interfaces'] as $what) {
+                $this->assertSame("netsh:wlan show $what", $run('/c', "chcp 65001 >nul & netsh wlan show $what"));
+            }
+
+            $this->assertSame('cmd:/c echo ready', $run('/c', 'echo', 'ready'));
+            $this->assertSame(
+                'cmd:/c chcp 65001 >nul & netsh wlan show interfaces & echo more',
+                $run('/c', 'chcp 65001 >nul & netsh wlan show interfaces & echo more'),
+            );
+        } finally {
+            putenv("PATH=$path");
+            chdir($before);
+            array_map('unlink', glob("$directory/*") ?: []);
+            rmdir($directory);
+        }
     }
 }

@@ -12,13 +12,15 @@ if ([PhpWifi.Wlan]::WlanOpenHandle(2, [IntPtr]::Zero, [ref]$version, [ref]$handl
 if ([PhpWifi.Wlan]::WlanEnumInterfaces($handle, [IntPtr]::Zero, [ref]$list) -ne 0) { exit 1 }
 
 # WLAN_INTERFACE_INFO_LIST: the count, an index, then 532 bytes per adapter, its GUID first.
+$accepted = 0
 $count = [Runtime.InteropServices.Marshal]::ReadInt32($list)
 for ($i = 0; $i -lt $count; $i++) {
     $bytes = New-Object byte[] 16
     [Runtime.InteropServices.Marshal]::Copy([IntPtr]::Add($list, 8 + 532 * $i), $bytes, 0, 16)
     $id = New-Object Guid (, $bytes)
-    [void][PhpWifi.Wlan]::WlanScan($handle, [ref]$id, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero)
+    if ([PhpWifi.Wlan]::WlanScan($handle, [ref]$id, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero) -eq 0) { $accepted++ }
 }
+if ($accepted -eq 0) { exit 1 }
 
 # Windows asks drivers to finish within four seconds.
 Start-Sleep -Seconds 4

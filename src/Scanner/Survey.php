@@ -44,7 +44,17 @@ final readonly class Survey
     /** @param bool $fresh false when the system would not look again, {@see \Sanchescom\WiFi\WiFi::rescan()} */
     public static function of(NetworkCollection $networks, bool $fresh = true): self
     {
-        return new self(array_values($networks->sortBySignal()->all()), $networks->connected()->first(), $fresh);
+        $heard = [];
+
+        // Two adapters hear the same access point; it counts once, by the stronger reading.
+        foreach ($networks->sortBySignal()->all() as $network) {
+            $key = $network->bssid === null ? count($heard) : (string) $network->bssid;
+            $heard[$key] = isset($heard[$key])
+                ? $heard[$key]->withConnected($heard[$key]->connected || $network->connected)
+                : $network;
+        }
+
+        return new self(array_values($heard), $networks->connected()->first(), $fresh);
     }
 
     /** @return array{networks: list<array<string, mixed>>, bands: list<array<string, mixed>>, notes: list<string>} */
@@ -106,7 +116,7 @@ final readonly class Survey
                 // A name is somebody else's text: no control characters reach the terminal.
                 $network->ssidHidden || $network->ssid === ''
                     ? '(hidden)'
-                    : (preg_replace('/[\x00-\x1f\x7f]|\xc2[\x80-\x9f]/', '?', $network->ssid) ?? ''),
+                    : (preg_replace('/[\x00-\x1f\x7f]|\xc2[\x80-\x9f]/', '?', mb_scrub($network->ssid, 'UTF-8')) ?? ''),
                 $network->connected ? '  <- connected' : '',
             ));
         }
@@ -130,8 +140,7 @@ final readonly class Survey
         $heard = array_values(array_filter(
             $this->networks,
             static fn (Network $network): bool => $network->band === $band
-                && $network->channel !== null
-                && self::slot($band, $network->channel) !== null,
+                && $network->channel !== null,
         ));
 
         if ($heard === []) {
@@ -143,7 +152,7 @@ final readonly class Survey
         $slots = $choices;
 
         foreach ($heard as $network) {
-            $slot = (int) self::slot($band, (int) $network->channel);
+            $slot = self::slot($band, (int) $network->channel);
             $slots[] = $slot;
 
             // Strongest first, but the one this computer is on wins over the router's other radios.
@@ -160,7 +169,7 @@ final readonly class Survey
         foreach ($slots as $slot) {
             $loads[$slot] = array_sum(array_map(
                 static fn (Network $network): float => self::weight($network)
-                    * self::overlap($band, $slot, (int) self::slot($band, (int) $network->channel)),
+                    * self::overlap($band, $slot, self::slot($band, (int) $network->channel)),
                 $others,
             ));
         }
@@ -201,8 +210,9 @@ final readonly class Survey
             return sprintf('Nothing heard on %s GHz. The adapter may not support it.', $band->value);
         }
 
-        $name = $band === Band::GHz2_4 ? 'Channel ' . $best['label'] : 'Channels ' . $best['label'];
-        $verb = $band === Band::GHz2_4 ? 'is' : 'are';
+        $block = str_contains($best['label'], '–');
+        $name = ($block ? 'Channels ' : 'Channel ') . $best['label'];
+        $verb = $block ? 'are' : 'is';
 
         return match (true) {
             $best['current'] => sprintf('Stay on %s. No other choice is clearly freer.', lcfirst($name)),
@@ -249,8 +259,8 @@ final readonly class Survey
                 && $network->ssid === $this->connected->ssid);
     }
 
-    /** The channel itself on 2.4 GHz, the first channel of its block on 5 GHz; null when it is in none. */
-    private static function slot(Band $band, int $channel): ?int
+    /** The channel itself on 2.4 GHz, the first channel of its block on 5 GHz, if it is in one. */
+    private static function slot(Band $band, int $channel): int
     {
         if ($band === Band::GHz2_4) {
             return $channel;
@@ -262,12 +272,14 @@ final readonly class Survey
             }
         }
 
-        return null;
+        return $channel;
     }
 
     private static function label(Band $band, int $slot): string
     {
-        return $band === Band::GHz2_4 ? (string) $slot : sprintf('%d–%d', $slot, $slot + 12);
+        return $band === Band::GHz5 && in_array($slot, array_column(self::BLOCKS, 0), true)
+            ? sprintf('%d–%d', $slot, $slot + 12)
+            : (string) $slot;
     }
 
     /** 1 on the same channel; on 2.4 GHz falling to 0 five channels away. */
