@@ -1445,8 +1445,9 @@ connect, right passphrase: Connected to BELL340 via Wi-Fi (auto)   exit 0 in 3.6
 
 No profile file was left in the temporary folder.
 
-A code review after that led to changes in the Windows code, so all of this was
-run again on the final code, with the same results. The page of the scanner
+A code review after that led to changes in the Windows code. On the final code
+`device`, `scanner --once`, both pages and both joins were run again, with the
+same results; `disconnect` and the foreign host were not. The page of the scanner
 answered 6 scans in 32 seconds. `wifi heatmap` served its page and answered 60
 readings in 13 seconds, with long requests to fill the server's log.
 
