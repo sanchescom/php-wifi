@@ -31,7 +31,11 @@ final readonly class Response
         return new self(
             $status,
             ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store'],
-            json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            // A network may be called anything, bytes that are no text included.
+            json_encode(
+                $data,
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
+            ),
         );
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sanchescom\WiFi\Heatmap;
 
+use Sanchescom\WiFi\Cli\LocalPage;
 use Sanchescom\WiFi\Provision\Response;
 use Sanchescom\WiFi\WiFi;
 use Throwable;
@@ -20,9 +21,7 @@ final readonly class HeatmapPage
 
     public function handle(string $host, string $path): Response
     {
-        // Only this computer's own browser, under this name: a web page elsewhere that points a
-        // domain of its own at 127.0.0.1 could otherwise read the signal.
-        if (preg_match('/^(127\.0\.0\.1|localhost)(:\d+)?$/', $host) !== 1) {
+        if (!LocalPage::isLocal($host)) {
             return Response::json(['error' => 'Wrong host.'], 403);
         }
 

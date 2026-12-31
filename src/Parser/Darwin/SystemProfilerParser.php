@@ -28,10 +28,7 @@ final class SystemProfilerParser implements NetworkParser
 
     public function parse(string $output): array
     {
-        $slice = self::wifiInterfaceSlice($output);
-        $current = self::extractCurrentSsid($slice);
-
-        return self::parseNetworks($slice, $current);
+        return self::parseNetworks(self::wifiInterfaceSlice($output));
     }
 
     /**
@@ -69,22 +66,14 @@ final class SystemProfilerParser implements NetworkParser
         return implode("\n", array_slice($lines, $start, $end - $start));
     }
 
-    private static function extractCurrentSsid(string $slice): ?string
-    {
-        if (preg_match('/Current Network Information:\s*\n\s*(.+?):/m', $slice, $matches) !== 1) {
-            return null;
-        }
-
-        $ssid = trim($matches[1]);
-
-        return $ssid === self::REDACTED ? null : $ssid;
-    }
-
     /** @return list<Network> */
-    private static function parseNetworks(string $slice, ?string $current): array
+    private static function parseNetworks(string $slice): array
     {
         $networks = [];
 
+        // Told by its place, not its name: macOS prints every name as "<redacted>".
+        $inCurrent = false;
+        $connected = false;
         $ssid = null;
         $channel = null;
         $band = null;
@@ -92,12 +81,19 @@ final class SystemProfilerParser implements NetworkParser
         $signal = null;
 
         foreach (explode("\n", $slice) as $line) {
+            if (preg_match('/^\s{10}(\S.*?):\s*$/', $line, $matches) === 1) {
+                $inCurrent = $matches[1] === 'Current Network Information';
+
+                continue;
+            }
+
             if (preg_match('/^\s{12}(.+?):\s*$/', $line, $matches) === 1) {
                 if ($ssid !== null) {
-                    $networks[] = self::buildNetwork($ssid, $channel, $band, $security, $signal, $current);
+                    $networks[] = self::buildNetwork($ssid, $channel, $band, $security, $signal, $connected);
                 }
 
                 $ssid = trim($matches[1]);
+                $connected = $inCurrent;
                 $channel = null;
                 $band = null;
                 $security = '';
@@ -124,7 +120,7 @@ final class SystemProfilerParser implements NetworkParser
         }
 
         if ($ssid !== null) {
-            $networks[] = self::buildNetwork($ssid, $channel, $band, $security, $signal, $current);
+            $networks[] = self::buildNetwork($ssid, $channel, $band, $security, $signal, $connected);
         }
 
         return $networks;
@@ -136,13 +132,11 @@ final class SystemProfilerParser implements NetworkParser
         ?Band $band,
         string $security,
         ?Signal $signal,
-        ?string $current,
+        bool $connected,
     ): Network {
-        $hidden = $ssid === self::REDACTED;
-
         return new Network(
             ssid: $ssid,
-            ssidHidden: $hidden,
+            ssidHidden: $ssid === self::REDACTED,
             bssid: null,
             channel: $channel,
             band: $band,
@@ -150,7 +144,7 @@ final class SystemProfilerParser implements NetworkParser
             signal: $signal,
             security: Security::fromDescription($security),
             securityFlags: '',
-            connected: !$hidden && $current !== null && $ssid === $current,
+            connected: $connected,
         );
     }
 }

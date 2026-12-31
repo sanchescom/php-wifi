@@ -43,6 +43,17 @@ final class CliTest extends TestCase
     }
 
     #[Test]
+    public function scanner_once_prints_the_channels_and_the_networks(): void
+    {
+        $result = $this->runCli(['scanner', '--once'], self::LINUX_FIXTURES, 'Linux');
+
+        $this->assertSame(0, $result['exit'], $result['stderr']);
+        $this->assertStringContainsString('2.4 GHz', $result['stdout']);
+        $this->assertStringContainsString('BELL340', $result['stdout']);
+        $this->assertStringContainsString('(hidden)', $result['stdout']);
+    }
+
+    #[Test]
     public function list_unique_shows_four_rows_with_the_strongest_bell340_first(): void
     {
         $result = $this->runCli(['list', '--unique'], self::LINUX_FIXTURES, 'Linux');

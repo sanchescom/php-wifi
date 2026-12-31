@@ -54,7 +54,7 @@ final class SystemProfilerParserTest extends TestCase
     }
 
     #[Test]
-    public function redacted_networks_are_never_reported_as_connected(): void
+    public function the_connected_network_is_known_even_when_macos_hides_every_name(): void
     {
         $networks = (new SystemProfilerParser())->parse(self::fixture('SystemProfilerRedacted.txt'));
 
@@ -63,8 +63,9 @@ final class SystemProfilerParserTest extends TestCase
         foreach ($networks as $network) {
             $this->assertSame('<redacted>', $network->ssid);
             $this->assertTrue($network->ssidHidden);
-            $this->assertFalse($network->connected);
         }
+
+        $this->assertSame([true, false, false, false, false, false], array_column($networks, 'connected'));
     }
 
     #[Test]

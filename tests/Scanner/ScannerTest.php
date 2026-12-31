@@ -1,0 +1,188 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sanchescom\WiFi\Test\Scanner;
+
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Sanchescom\WiFi\Backend\NetworksetupBackend;
+use Sanchescom\WiFi\Scanner\ScannerPage;
+use Sanchescom\WiFi\Scanner\Survey;
+use Sanchescom\WiFi\Test\Support\FakeCommandRunner;
+use Sanchescom\WiFi\Value\Band;
+use Sanchescom\WiFi\Value\Network;
+use Sanchescom\WiFi\Value\NetworkCollection;
+use Sanchescom\WiFi\Value\Security;
+use Sanchescom\WiFi\Value\Signal;
+use Sanchescom\WiFi\WiFi;
+
+final class ScannerTest extends TestCase
+{
+    private static function network(
+        string $ssid,
+        int $channel,
+        ?float $quality,
+        bool $connected = false,
+        Band $band = Band::GHz2_4,
+    ): Network {
+        return new Network(
+            ssid: $ssid,
+            ssidHidden: $ssid === '' || $ssid === '<redacted>',
+            bssid: null,
+            channel: $channel,
+            band: $band,
+            frequency: null,
+            signal: $quality === null ? null : Signal::fromQuality($quality),
+            security: Security::WPA2,
+            securityFlags: '',
+            connected: $connected,
+        );
+    }
+
+    /** @return array{0: array<string, array<mixed>>, 1: string} the channels by label, and the advice */
+    private static function band(int $index, Network ...$networks): array
+    {
+        /** @var array{channels: list<array{label: string}>, advice: string} $band */
+        $band = Survey::of(new NetworkCollection($networks))->toArray()['bands'][$index];
+
+        return [array_column($band['channels'], null, 'label'), $band['advice']];
+    }
+
+    #[Test]
+    public function the_freest_of_the_three_clean_channels_is_recommended(): void
+    {
+        [$channels, $advice] = self::band(
+            0,
+            self::network('Home', 1, 90, true),
+            self::network('Near', 1, 80),
+            self::network('Far', 6, 30),
+        );
+
+        $this->assertSame('Channel 11 is freer than 1, where you are.', $advice);
+        $this->assertSame([0.8, 0.3, 0.0], array_column($channels, 'load'));
+        $this->assertSame([1, 1, 0], array_column($channels, 'networks'));
+    }
+
+    #[Test]
+    public function a_channel_in_between_disturbs_both_sides(): void
+    {
+        [$channels] = self::band(0, self::network('Between', 3, 100));
+
+        $this->assertSame(['1' => 0.6, '3' => 1.0, '6' => 0.4, '11' => 0.0], array_map(
+            static fn (array $channel): mixed => $channel['load'],
+            $channels,
+        ));
+    }
+
+    #[Test]
+    public function the_other_band_of_the_own_router_is_not_a_neighbour(): void
+    {
+        $networks = [self::network('Home', 157, 90, true, Band::GHz5), self::network('Home', 1, 100)];
+
+        $this->assertSame('Stay on channel 1. No other choice is clearly freer.', self::band(0, ...$networks)[1]);
+        $this->assertSame('Stay on channels 149–161. No other choice is clearly freer.', self::band(1, ...$networks)[1]);
+    }
+
+    #[Test]
+    public function hidden_names_are_not_taken_for_the_same_network(): void
+    {
+        $networks = [self::network('<redacted>', 157, 90, true, Band::GHz5), self::network('<redacted>', 1, 100)];
+
+        [$channels, $advice] = self::band(0, ...$networks);
+
+        $this->assertSame(1, $channels['1']['networks']);
+        $this->assertSame('Channel 6 is the least busy.', $advice);
+        $this->assertStringContainsString(
+            'macOS hides the names',
+            Survey::of(new NetworkCollection($networks))->toArray()['notes'][0],
+        );
+    }
+
+    #[Test]
+    public function a_small_difference_is_not_worth_a_move(): void
+    {
+        [, $advice] = self::band(0, self::network('Home', 6, 90, true), self::network('Far', 6, 15));
+
+        $this->assertSame('Stay on channel 6. No other choice is clearly freer.', $advice);
+    }
+
+    #[Test]
+    public function radar_channels_are_shown_but_not_recommended(): void
+    {
+        [$channels, $advice] = self::band(
+            1,
+            self::network('A', 36, 90, false, Band::GHz5),
+            self::network('B', 153, 40, false, Band::GHz5),
+            self::network('C', 104, 5, false, Band::GHz5),
+        );
+
+        $this->assertSame(['36–48', '100–112', '149–161'], array_keys($channels));
+        $this->assertSame('Channels 149–161 are the least busy.', $advice);
+    }
+
+    #[Test]
+    public function a_silent_band_gets_no_advice(): void
+    {
+        $this->assertSame(
+            [[], 'Nothing heard on 5 GHz. The adapter may not support it.'],
+            self::band(1, self::network('A', 1, 90)),
+        );
+        $this->assertStringContainsString('Nothing heard on 2.4 GHz', self::band(0)[1]);
+    }
+
+    #[Test]
+    public function a_network_without_a_signal_counts_as_medium_and_the_scan_says_so(): void
+    {
+        $networks = [self::network('A', 1, null), self::network('B', 6, 80)];
+
+        $this->assertSame(0.5, self::band(0, ...$networks)[0]['1']['load']);
+        $this->assertSame(
+            ['Without a signal reading: 1 of 2. They count as medium.'],
+            Survey::of(new NetworkCollection($networks))->toArray()['notes'],
+        );
+    }
+
+    #[Test]
+    public function a_name_cannot_steer_the_terminal(): void
+    {
+        $text = Survey::of(new NetworkCollection([self::network("Bad\e[2J\u{9b}Кафе", 1, 50)]))->text();
+
+        $this->assertStringContainsString('Bad?[2J?Кафе', $text);
+        $this->assertStringContainsString('1        ###                  1 other network', $text);
+    }
+
+    #[Test]
+    public function the_page_and_the_scan_are_served_to_this_computer_only(): void
+    {
+        $page = new ScannerPage(new WiFi(new NetworksetupBackend(new FakeCommandRunner([
+            'SPAirPortDataType' => __DIR__ . '/../Fixtures/darwin/SystemProfiler.txt',
+        ]))));
+
+        $this->assertStringContainsString('Wi-Fi scanner', $page->handle('127.0.0.1:8766', '/')->body);
+        $this->assertStringContainsString('"ssid":"AlphaNet-foiEmE"', $page->handle('localhost:8766', '/scan')->body);
+        $this->assertSame(403, $page->handle('evil.example:8766', '/scan')->status);
+        $this->assertSame(404, $page->handle('localhost', '/etc/passwd')->status);
+    }
+
+    #[Test]
+    public function a_failed_scan_is_an_error_the_page_can_show(): void
+    {
+        $page = new ScannerPage(new WiFi(new NetworksetupBackend(new FakeCommandRunner([
+            'SPAirPortDataType' => ['output' => 'no radio', 'exit' => 1],
+        ]))));
+
+        $response = $page->handle('localhost', '/scan');
+
+        $this->assertSame(500, $response->status);
+        $this->assertStringContainsString('"error":', $response->body);
+    }
+
+    #[Test]
+    public function a_name_that_is_no_text_does_not_break_the_answer(): void
+    {
+        $body = \Sanchescom\WiFi\Provision\Response::json(['ssid' => "caf\xe9"])->body;
+
+        $this->assertSame("{\"ssid\":\"caf\u{fffd}\"}", $body);
+    }
+}

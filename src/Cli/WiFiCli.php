@@ -17,6 +17,7 @@ use Sanchescom\WiFi\Provision\QrCode;
 use Sanchescom\WiFi\Provision\SetupPage;
 use Sanchescom\WiFi\Provision\State;
 use Sanchescom\WiFi\Provision\Supervisor;
+use Sanchescom\WiFi\Scanner\Survey;
 use Sanchescom\WiFi\Shell\Os;
 use Sanchescom\WiFi\Shell\ShellCommandRunner;
 use Sanchescom\WiFi\Test\Support\FakeCommandRunner;
@@ -183,6 +184,10 @@ final class WiFiCli extends CLI
         $options->registerCommand('heatmap', 'Open a page that maps the signal over a floor plan as you walk around');
         $options->registerOption('port', 'Port the page is served on (default: 8765)', null, true, 'heatmap');
 
+        $options->registerCommand('scanner', 'Open a page with the networks around and the least busy channel');
+        $options->registerOption('port', 'Port the page is served on (default: 8766)', null, true, 'scanner');
+        $options->registerOption('once', 'Print one scan here instead of opening the page', null, false, 'scanner');
+
         WardriveCommand::register($options);
     }
 
@@ -260,6 +265,7 @@ final class WiFiCli extends CLI
             'watch' => $this->cmdWatch($options),
             'provision' => $this->cmdProvision($options),
             'heatmap' => $this->cmdHeatmap($options),
+            'scanner' => $this->cmdScanner($options),
             'wardrive' => $this->cmdWardrive($options),
             default => throw new InvalidArgument('No known command was given; see --help.'),
         };
@@ -703,68 +709,37 @@ final class WiFiCli extends CLI
     /** Serves the page until Ctrl-C, which the terminal sends to the web server as well. */
     private function cmdHeatmap(Options $options): void
     {
-        $port = $this->optInt($options, 'port', 8765);
-
-        if ($port < 1 || $port > 65535) {
-            throw new InvalidArgument('heatmap: --port must be 1–65535.');
-        }
+        $port = $this->pagePort($options, 'heatmap', 8765);
 
         $this->wifi->link(); // fails here, not in the browser, where the platform or a tool is missing
 
-        $address = '127.0.0.1:' . $port;
-        $server = proc_open(
-            [PHP_BINARY, '-S', $address, dirname(__DIR__, 2) . '/bin/wifi-heatmap.php'],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
+        LocalPage::serve('heatmap', $port, $this->commandRunner === null);
+    }
 
-        if ($server === false) {
-            throw new InvalidArgument('heatmap: could not start the web server.');
+    private function pagePort(Options $options, string $command, int $default): int
+    {
+        $port = $this->optInt($options, 'port', $default);
+
+        if ($port < 1 || $port > 65535) {
+            throw new InvalidArgument($command . ': --port must be 1–65535.');
         }
 
-        // Ctrl-C reaches the web server by itself; a stop sent to this process alone has to be passed on.
-        if (function_exists('pcntl_async_signals')) {
-            pcntl_async_signals(true);
-            pcntl_signal(SIGTERM, static fn () => proc_terminate($server));
+        return $port;
+    }
+
+    private function cmdScanner(Options $options): void
+    {
+        $port = $this->pagePort($options, 'scanner', 8766);
+
+        if ($options->getOpt('once')) {
+            echo Survey::of($this->wifi->scan())->text();
+
+            return;
         }
 
-        // One line says that it listens, perhaps after warnings about php.ini. If none does, the server has
-        // exited, and its last line says why.
-        $last = '';
+        $this->wifi->device(); // fails here, not in the browser, where there is no adapter or tool
 
-        while (!str_contains($last, ') started')) {
-            $line = fgets($pipes[2]);
-
-            if ($line === false) {
-                proc_close($server);
-
-                throw new InvalidArgument('heatmap: ' . trim($last));
-            }
-
-            $last = $line;
-        }
-
-        echo sprintf('Heatmap: http://%s/ (Ctrl-C to stop)', $address) . PHP_EOL;
-
-        if ($this->commandRunner === null) {
-            // Best effort: without a desktop the address above is all there is. In the background, since
-            // xdg-open may stay until the browser is closed.
-            $open = Os::current() === Os::Darwin ? 'open' : 'xdg-open';
-            exec(sprintf('%s http://%s/ > /dev/null 2>&1 &', $open, $address));
-        }
-
-        // Reads the request log away, so the server never blocks on a full pipe. In short waits: a signal
-        // is only handled between them.
-        while (!feof($pipes[2])) {
-            $read = [$pipes[2]];
-            $write = $except = null;
-
-            if (@stream_select($read, $write, $except, 1) > 0) {
-                fgets($pipes[2]);
-            }
-        }
-
-        proc_close($server);
+        LocalPage::serve('scanner', $port, $this->commandRunner === null);
     }
 
     /** Twelve characters without the look-alikes (0/O, 1/l/I), easy to type from a screen. */

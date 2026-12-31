@@ -25,8 +25,8 @@ use Sanchescom\WiFi\Value\Signal;
  *              Basic rates (Mbps) : ...
  *              Other rates (Mbps) : ...
  *
- * One network per `SSID N :` block, using the first BSSID/Signal/Channel found
- * in it. The command output alone never says which network is connected —
+ * One network per BSSID; name and security come from the `SSID N :` block around
+ * it. A block without a BSSID is still one network. The command output alone never says which network is connected —
  * the backend cross-references it against `InterfacesParser` output.
  *
  * Windows 11 22H2+ additionally prints a `Band :` field ("2.4 GHz", "5 GHz"
@@ -44,6 +44,8 @@ final class NetworksParser implements NetworkParser
     {
         $networks = [];
         $ssid = null;
+        /** @var array<string, string> $shared the lines of the block above its first BSSID */
+        $shared = [];
         /** @var array<string, string> $fields */
         $fields = [];
 
@@ -54,7 +56,7 @@ final class NetworksParser implements NetworkParser
                 }
 
                 $ssid = $matches[1];
-                $fields = [];
+                $shared = $fields = [];
                 continue;
             }
 
@@ -64,6 +66,16 @@ final class NetworksParser implements NetworkParser
 
             if (preg_match(self::FIELD, $line, $matches) === 1) {
                 $key = str_starts_with($matches[1], 'BSSID') ? 'BSSID' : $matches[1];
+
+                if ($key === 'BSSID') {
+                    if (isset($fields['BSSID'])) {
+                        $networks[] = self::buildNetwork($ssid, $fields);
+                    } else {
+                        $shared = $fields;
+                    }
+
+                    $fields = $shared;
+                }
 
                 $fields[$key] ??= $matches[2];
             }

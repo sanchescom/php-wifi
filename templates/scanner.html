@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wi-Fi scanner</title>
+<style>
+  :root { color-scheme: dark; --bg: #111216; --panel: #1b1c22; --ink: #f4f1ea; --dim: #a3a1a8; --accent: #ac89f4;
+          --bar: #6f7bd1; --track: #2b2c35; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px; background: var(--panel); }
+  h1 { font-size: 18px; margin: 0 auto 0 0; }
+  #status { color: var(--dim); }
+  #status.error { color: #ffb3a7; }
+  main { max-width: 1060px; margin: 0 auto; padding: 20px; display: grid; gap: 20px;
+         grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
+  section { background: var(--panel); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+  section.wide { grid-column: 1 / -1; overflow-x: auto; }
+  h2 { font-size: 15px; margin: 0; color: var(--dim); font-weight: 500; }
+  .advice { font-size: 19px; line-height: 1.3; margin: 4px 0 16px; text-wrap: balance; }
+  .channel { display: grid; grid-template-columns: 68px 1fr 150px; gap: 12px; align-items: center; padding: 5px 0;
+             font-variant-numeric: tabular-nums; }
+  .channel b { font-weight: 600; }
+  .track { height: 12px; border-radius: 4px; background: var(--track); overflow: hidden; }
+  .fill { height: 100%; background: var(--bar); border-radius: 0 4px 4px 0; transition: width .4s; }
+  .channel small { color: var(--dim); font-size: 13px; }
+  .best b { color: var(--accent); }
+  .best small::after { content: " · best"; color: var(--accent); }
+  .here small::before { content: "you · "; color: var(--ink); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 500; font-size: 13px; color: var(--dim); }
+  th, td { padding: 7px 14px 7px 0; white-space: nowrap; }
+  tbody tr { border-top: 1px solid var(--track); }
+  td:first-child { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  tr.connected td:first-child::after { content: " connected"; color: var(--accent); font-size: 13px; }
+  .hidden { color: var(--dim); }
+  .signal { display: inline-block; width: 90px; margin-right: 10px; vertical-align: middle; }
+  .signal .track { height: 8px; }
+  #notes { color: var(--dim); grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; }
+  @media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
+</style>
+</head>
+<body>
+<header><h1>Wi-Fi scanner</h1><div id="status" role="status">Scanning…</div></header>
+<main id="main"></main>
+<script>
+'use strict';
+const PAUSE = 3000;
+const el = (tag, className = '', text = '') => {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text; // never innerHTML: a network may be called anything
+  return node;
+};
+const bar = share => {
+  const track = el('div', 'track'), fill = el('div', 'fill');
+  fill.style.width = `${Math.min(100, Math.max(0, share * 100))}%`;
+  track.append(fill);
+  return track;
+};
+
+function bandCard({ band, channels, advice }, full) {
+  const card = el('section');
+  card.append(el('h2', '', `${band} GHz`), el('div', 'advice', advice));
+  for (const c of channels) {
+    const row = el('div', `channel${c.best ? ' best' : ''}${c.current ? ' here' : ''}`);
+    row.append(el('b', '', c.label), bar(c.load / full),
+      el('small', '', c.networks ? `${c.networks} other${c.networks > 1 ? 's' : ''}` : c.load ? 'overlapped' : 'empty'));
+    card.append(row);
+  }
+  return card;
+}
+
+function networkTable(networks) {
+  const card = el('section', 'wide'), table = el('table'), head = el('tr'), body = el('tbody');
+  for (const title of ['Network', 'Channel', 'Band', 'Signal', 'Security']) head.append(el('th', '', title));
+  for (const n of networks) {
+    const row = el('tr', n.connected ? 'connected' : ''), signal = el('td');
+    if (n.dbm === null) signal.append(el('span', 'hidden', 'not reported'));
+    else {
+      const meter = el('span', 'signal');
+      meter.append(bar((n.dbm + 100) / 60));
+      signal.append(meter, `${Math.round(n.dbm)} dBm`);
+    }
+    row.append(el('td', n.ssid === null ? 'hidden' : '', n.ssid ?? 'hidden name'), el('td', '', n.channel ?? '–'),
+      el('td', '', n.band ? `${n.band} GHz` : '–'), signal, el('td', '', n.security));
+    body.append(row);
+  }
+  const top = el('thead');
+  top.append(head);
+  table.append(top, body);
+  card.append(table);
+  return card;
+}
+
+function show({ networks, bands, notes }) {
+  // One scale for both bands, so a long bar means the same everywhere.
+  const full = Math.max(2, ...bands.flatMap(b => b.channels.map(c => c.load)));
+  const list = el('ul');
+  list.id = 'notes';
+  list.append(el('li', '', 'A bar shows how strongly other networks reach a channel. Neighbouring channels spill over.'),
+    ...notes.map(note => el('li', '', note)));
+  document.getElementById('main').replaceChildren(
+    ...bands.map(b => bandCard(b, full)), networkTable(networks), list);
+}
+
+function status(text, failed = false) {
+  const node = document.getElementById('status');
+  node.textContent = text;
+  node.className = failed ? 'error' : '';
+}
+
+async function run() {
+  for (;;) {
+    if (!document.hidden) try {
+      const response = await fetch('/scan'), data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      show(data);
+      status(`${data.networks.length} networks, ${new Date().toLocaleTimeString()}`);
+    } catch (error) {
+      status(error instanceof TypeError ? 'The scanner has stopped. Start it again and reload.' : error.message, true);
+    }
+    await new Promise(done => setTimeout(done, PAUSE));
+  }
+}
+run();
+</script>
+</body>
+</html>
