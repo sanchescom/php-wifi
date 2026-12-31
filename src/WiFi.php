@@ -99,14 +99,14 @@ final class WiFi
     }
 
     /**
-     * Has the system look for networks before the next {@see self::scan()}. Does something on Windows
-     * only, where it takes about five seconds; elsewhere `scan()` sees to it.
+     * Has the system look for networks before the next {@see self::scan()}: about three seconds with
+     * NetworkManager, five on Windows. Elsewhere `scan()` sees to it, and this does nothing.
+     *
+     * @return bool false when the system would not, and the next scan may be minutes old
      */
-    public function rescan(): void
+    public function rescan(): bool
     {
-        if ($this->backend instanceof SupportsRescan) {
-            $this->backend->rescan();
-        }
+        return !$this->backend instanceof SupportsRescan || $this->backend->rescan();
     }
 
     /** @return list<KnownNetwork> */

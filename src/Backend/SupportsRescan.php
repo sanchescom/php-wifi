@@ -7,8 +7,10 @@ namespace Sanchescom\WiFi\Backend;
 interface SupportsRescan
 {
     /**
-     * Has the system look for networks now, and waits for it. Only for a system whose `scan()` prints
-     * what was heard last without looking again. Best effort: where it fails, the old list stays.
+     * Has the system look for networks now, and waits for it. Only for a system whose `scan()` may print
+     * what was heard last without looking again.
+     *
+     * @return bool false when the system would not, and the next `scan()` may be minutes old
      */
-    public function rescan(): void;
+    public function rescan(): bool;
 }

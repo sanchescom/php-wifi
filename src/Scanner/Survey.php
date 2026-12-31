@@ -37,13 +37,14 @@ final readonly class Survey
     private const WORTH_IT = 0.2;
 
     /** @param list<Network> $networks strongest first */
-    private function __construct(private array $networks, private ?Network $connected)
+    private function __construct(private array $networks, private ?Network $connected, private bool $fresh)
     {
     }
 
-    public static function of(NetworkCollection $networks): self
+    /** @param bool $fresh false when the system would not look again, {@see \Sanchescom\WiFi\WiFi::rescan()} */
+    public static function of(NetworkCollection $networks, bool $fresh = true): self
     {
-        return new self(array_values($networks->sortBySignal()->all()), $networks->connected()->first());
+        return new self(array_values($networks->sortBySignal()->all()), $networks->connected()->first(), $fresh);
     }
 
     /** @return array{networks: list<array<string, mixed>>, bands: list<array<string, mixed>>, notes: list<string>} */
@@ -215,6 +216,11 @@ final readonly class Survey
     {
         $notes = [];
         $silent = count(array_filter($this->networks, static fn (Network $network): bool => $network->signal === null));
+
+        if (!$this->fresh) {
+            $notes[] = 'The system did not look for networks again, so this list may be minutes old.'
+                . ' On Linux, run the scanner with sudo.';
+        }
 
         // An empty name is a network that hides itself; a name that is hidden and not empty was hidden by macOS.
         if (array_filter($this->networks, static fn (Network $n): bool => $n->ssidHidden && $n->ssid !== '') !== []) {

@@ -163,15 +163,15 @@ final class NetshBackend implements Backend, SupportsLink, SupportsRescan
             : new Link($info->signal, $info->band, $info->channel);
     }
 
-    public function rescan(): void
+    public function rescan(): bool
     {
-        $this->runner->run(new Command('powershell', [
+        return $this->runner->run(new Command('powershell', [
             '-NoProfile',
             '-ExecutionPolicy',
             'Bypass',
             '-File',
             dirname(__DIR__, 2) . '/bin/wifi-rescan.ps1',
-        ]));
+        ]))->isSuccessful();
     }
 
     private function run(Command $command): CommandResult

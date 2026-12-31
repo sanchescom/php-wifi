@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Sanchescom\WiFi\Backend\NetshBackend;
 use Sanchescom\WiFi\Backend\NetworksetupBackend;
+use Sanchescom\WiFi\Backend\NmcliBackend;
 use Sanchescom\WiFi\Scanner\ScannerPage;
 use Sanchescom\WiFi\Scanner\Survey;
 use Sanchescom\WiFi\Test\Support\FakeCommandRunner;
@@ -180,6 +181,24 @@ final class ScannerTest extends TestCase
         $this->assertSame(200, $response->status);
         $this->assertSame(['powershell', 'cmd', 'cmd'], array_column($runner->commands, 'program'));
         $this->assertFileExists((string) array_slice($runner->commands[0]->arguments, -1)[0]);
+    }
+
+    #[Test]
+    public function on_linux_a_list_that_may_not_be_refreshed_is_called_old(): void
+    {
+        $page = static function (string $right): array {
+            $runner = new FakeCommandRunner([
+                'general permissions' => "org.freedesktop.NetworkManager.wifi.share.open:no\n"
+                    . "org.freedesktop.NetworkManager.wifi.scan:$right\n",
+                'device wifi list' => __DIR__ . '/../Fixtures/linux/Networks.txt',
+            ]);
+            $body = (new ScannerPage(new WiFi(new NmcliBackend($runner))))->handle('localhost', '/scan')->body;
+
+            return [str_contains($body, 'run the scanner with sudo'), count($runner->commands)];
+        };
+
+        $this->assertSame([true, 2], $page('auth'), 'the right and the old list');
+        $this->assertSame([false, 3], $page('yes'), 'with a new search in between');
     }
 
     #[Test]

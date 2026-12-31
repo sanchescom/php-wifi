@@ -1,4 +1,5 @@
 {
+    "general permissions": "org.freedesktop.NetworkManager.wifi.scan:yes\n",
     "device wifi list": "../../linux/NetworksPi.txt",
     "-f DEVICE,TYPE device": "../../linux/Devices.txt",
     "connection show": "../../linux/Connections.txt",

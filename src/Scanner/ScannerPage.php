@@ -32,9 +32,9 @@ final readonly class ScannerPage
     private function scan(): Response
     {
         try {
-            $this->wifi->rescan();
+            $fresh = $this->wifi->rescan();
 
-            return Response::json(Survey::of($this->wifi->scan())->toArray());
+            return Response::json(Survey::of($this->wifi->scan(), $fresh)->toArray());
         } catch (Throwable $exception) {
             return Response::json(['error' => $exception->getMessage()], 500);
         }

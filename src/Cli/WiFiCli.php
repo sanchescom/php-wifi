@@ -732,8 +732,8 @@ final class WiFiCli extends CLI
         $port = $this->pagePort($options, 'scanner', 8766);
 
         if ($options->getOpt('once')) {
-            $this->wifi->rescan();
-            echo Survey::of($this->wifi->scan())->text();
+            $fresh = $this->wifi->rescan();
+            echo Survey::of($this->wifi->scan(), $fresh)->text();
 
             return;
         }
