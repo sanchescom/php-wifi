@@ -227,4 +227,17 @@ final class ShellCommandRunnerTest extends TestCase
         // none is set, which would hide a missing merge.
         $this->assertSame(['C', $hostPath], explode("\n", $result->stdout));
     }
+
+    /**
+     * PHP 8.2.18 and 8.3.6 began to escape `>` and `&` in arguments for cmd.exe (CVE-2024-1874), and
+     * `cmd /c "chcp 65001 >nul & netsh …"` failed with "Parameter format not correct - >nul" on a real
+     * Windows 10. As one string the line reaches the shell as it is, here sh in place of cmd.exe.
+     */
+    #[Test]
+    public function on_windows_a_cmd_line_reaches_the_shell_unescaped(): void
+    {
+        $result = (new ShellCommandRunner(Os::Windows))->run(new Command('cmd', ['/c', 'echo no >/dev/null && echo yes']));
+
+        $this->assertSame([0, "yes\n"], [$result->exitCode, $result->stdout]);
+    }
 }

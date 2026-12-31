@@ -115,7 +115,13 @@ final class ShellCommandRunner implements CommandRunner
             set_error_handler(static fn (): bool => true);
 
             try {
-                $process = proc_open($command->toArgv(), $descriptors, $pipes, null, $this->environment($command));
+                $process = proc_open(
+                    $this->commandLine($command),
+                    $descriptors,
+                    $pipes,
+                    null,
+                    $this->environment($command),
+                );
             } finally {
                 restore_error_handler();
             }
@@ -138,6 +144,20 @@ final class ShellCommandRunner implements CommandRunner
             @unlink($stdoutPath);
             @unlink($stderrPath);
         }
+    }
+
+    /**
+     * `cmd /c <line>` goes to proc_open() as the line itself, which PHP on Windows hands to cmd.exe as it
+     * is. In the array form PHP escapes `>` and `&` for cmd.exe since 8.2.18 and 8.3.6, so the line would
+     * no longer redirect or chain. Such a line must never hold anything a user or a network supplied.
+     *
+     * @return string|list<string>
+     */
+    private function commandLine(Command $command): string|array
+    {
+        return $this->os === Os::Windows && $command->program === 'cmd' && ($command->arguments[0] ?? '') === '/c'
+            ? $command->arguments[1]
+            : $command->toArgv();
     }
 
     /**
