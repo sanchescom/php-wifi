@@ -54,10 +54,13 @@ with the others.
 
 - Measure download speed. You get signal strength only.
 - Map other networks. It sees the one the laptop is connected to.
-- Run on Windows.
 
-I have not tried the page in a browser on a Linux desktop. On Linux I checked
-the readings on a Raspberry Pi.
+I have not tried the page in a browser on a Linux desktop or on Windows. There I
+checked the readings alone, on a Raspberry Pi and on Windows 10. Windows reports
+nothing stronger than about -50 dBm, so the rooms near the router look alike.
+
+To find out which channel your router should use, run the
+[Wi-Fi scanner](wifi-scanner.md).
 
 The plan and the points stay in your browser. The page answers only your own computer.
 

@@ -1390,3 +1390,90 @@ It went on in the same file. After `systemctl stop` no process was left.
 - The unit across a reboot of the Pi.
 - Uploading the CSV file to wigle.net.
 - Another Linux computer or another radio.
+
+---
+
+# Verified on real hardware — 3.6.0
+
+Run on **2026-12-31** on a Windows 10 computer (build 19045, English, Intel
+Centrino Wireless-N 2230, 2.4 GHz only, PHP 8.3.38), the maintainer's Raspberry
+Pi 4 (Debian 13, NetworkManager 1.52.1, PHP 8.4.24) and Mac (PHP 8.2.28).
+
+## Windows
+
+The first run of the 3.x line on Windows. Before the fix every scan failed:
+
+```
+> wifi list
+Command "cmd" "/c" "chcp 65001 >nul & netsh wlan show networks mode=Bssid" exited with 1: Parameter format not correct - >nul
+```
+
+After it, with the name and address of the second network left out here:
+
+```
+> wifi list
+ SSID                BSSID              Channel  Band  Quality  dBm  Frequency  Connected  Security
+----------------------------------------------------------------------------------------------------
+ BELL340             0e:ac:8a:99:58:5c  1        2.4   99%      -50  2412       true       WPA2
+ (another network)   (left out)         11       2.4   78%      -61  2462       false      WPA2
+
+> wifi scanner --once
+2.4 GHz
+  1                             no other networks, you are here
+  6                             no other networks
+  11       ####                 1 other network
+  Stay on channel 1. No other choice is clearly freer.
+
+5 GHz
+  Nothing heard on 5 GHz. The adapter may not support it.
+```
+
+- The page opened in the browser by itself and showed the networks.
+- Without `rescan()` seven scans in 40 seconds gave the same readings. With it
+  they changed every time, one scan in about six seconds.
+- `link()`: channel and band right, 110 to 300 ms a reading.
+- The page asked for as `evil.example`: 403.
+
+Joining, from a script on the computer itself, since it is on Wi-Fi:
+
+```
+disconnect: Disconnected via Wi-Fi (auto)                      exit 0
+connect, wrong passphrase: Windows did not join "BELL340" within 15 seconds.
+Check the passphrase and that the network is in range.         exit 1
+connect, right passphrase: Connected to BELL340 via Wi-Fi (auto)   exit 0 in 3.6 s
+```
+
+No profile file was left in the temporary folder.
+
+## The Raspberry Pi
+
+```
+$ sudo wifi scanner --once
+2.4 GHz
+  1        #####                1 other network
+  6                             no other networks
+  11       #####                1 other network
+  Channel 6 is the least busy.
+
+5 GHz
+  36–48                         no other networks
+  149–161  #########            2 other networks
+  Channels 36–48 are the least busy.
+```
+
+- With `sudo` the page got a new scan about every three seconds.
+- Without it NetworkManager refused to scan (`not authorized`), the list stayed
+  the same, and the scanner said that it may be old.
+
+## The Mac
+
+- The scanner shows channels and signals, with the note about hidden names. One
+  scan takes about nine seconds. One network in four had no signal reading.
+- `wifi heatmap` starts and serves its page as before.
+
+## Not verified
+
+- The scanner on `WpaCliBackend`, and in a browser on a Linux desktop.
+- Windows 11, Windows in another language, and open, WEP or WPA3 networks on
+  Windows.
+- The page of `wifi heatmap` in a browser on Windows.

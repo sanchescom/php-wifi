@@ -20,7 +20,10 @@ attached to it. `wifi provision` puts such a device on a network from a
 phone: a setup hotspot with a captive-portal page, and a failed join that says
 why.
 
-On a laptop, macOS or Linux, `wifi heatmap` makes a Wi-Fi heatmap of your home
+`wifi scanner` shows the networks around you, how busy each channel is and which
+one to set on your router, on Linux, macOS and Windows.
+
+On a laptop, `wifi heatmap` makes a Wi-Fi heatmap of your home
 or office: walk around, click your place on the floor plan, and see where the
 signal is weak. `wifi wardrive` records the networks a Raspberry Pi hears from a
 car and puts them on a map, with the route from your phone.
@@ -254,6 +257,26 @@ A `Response` is plain data (`status`, `headers`, `body`), so a framework can
 turn it into its own. Put these behind your application's authentication:
 `connect()` changes which network the device is on.
 
+## Wi-Fi scanner and channel finder: `wifi scanner`
+
+```
+$ wifi scanner            # opens a page that keeps scanning
+$ wifi scanner --once     # one scan in the terminal
+```
+
+![Wi-Fi scanner page with the load of each channel, the least busy one and a table of networks](docs/images/wifi-scanner.png)
+
+The names in the picture are made up. How the channel is picked, and what it does
+not know: [Wi-Fi scanner and channel finder](https://sanchescom.github.io/php-wifi/wifi-scanner.html).
+
+- On Linux, NetworkManager starts a new scan only for root or for whoever sits at
+  the desktop. For anyone else the list may be minutes old, and the page says so.
+- macOS hides the names, so your router's other radios look like neighbours.
+- The page answers only this computer.
+
+From PHP, `$wifi->rescan()` makes the system look again before `$wifi->scan()`.
+It returns `false` when the system would not.
+
 ## Wi-Fi heatmap over a floor plan: `wifi heatmap`
 
 ```
@@ -287,7 +310,8 @@ $link?->signal->dbm;                // -56.0
 $link?->channel;                    // 157
 ```
 
-It needs `iw` on Linux. Windows is not supported (`UnsupportedOperation`).
+It needs `iw` on Linux. On Windows the signal is worked out from the percentage
+`netsh` prints, which ends at about -50 dBm.
 
 ## Wardriving with a Raspberry Pi: `wifi wardrive`
 
@@ -496,10 +520,10 @@ an unprivileged call answers `inactive`.
 
 | Capability | Linux (`nmcli`) | Linux (`wpa_cli`) | macOS (`networksetup`) | Windows (`netsh`) |
 | --- | --- | --- | --- | --- |
-| scan | ✅ verified live (NetworkManager 1.52.1) | ✅ verified live (NetworkManager stopped, `wpa_supplicant` driving the radio directly) | ✅ verified live — SSIDs come back redacted unless the process running PHP has Location Services; BSSIDs are never reported for other networks | ✅ tests only — no Windows machine |
-| connect | ✅ verified live | ✅ verified live, including DHCP (`dhcpcd`) | ✅ tests only — not run against real hardware in 3.0 | ✅ tests only |
-| disconnect | ✅ verified live | ✅ verified live | ✅ tests only — not run against real hardware in 3.0 | ✅ tests only |
-| detect (`device()`) | ✅ verified live | ✅ verified live (implicit — no `--device` was passed in any 3.2.0 run, so `iw dev` resolved it every time) | ✅ verified live | ✅ tests only |
+| scan | ✅ verified live (NetworkManager 1.52.1) | ✅ verified live (NetworkManager stopped, `wpa_supplicant` driving the radio directly) | ✅ verified live — SSIDs come back redacted unless the process running PHP has Location Services; BSSIDs are never reported for other networks | ✅ verified live (Windows 10) |
+| connect | ✅ verified live | ✅ verified live, including DHCP (`dhcpcd`) | ✅ tests only — not run against real hardware in 3.0 | ✅ verified live (WPA2) |
+| disconnect | ✅ verified live | ✅ verified live | ✅ tests only — not run against real hardware in 3.0 | ✅ verified live |
+| detect (`device()`) | ✅ verified live | ✅ verified live (implicit — no `--device` was passed in any 3.2.0 run, so `iw dev` resolved it every time) | ✅ verified live | ✅ verified live |
 | known networks | ✅ verified live | `forget()` ✅ verified live; `knownNetworks()` (`wifi known`) — tests only, not shown in the 3.2.0 run | ❌ throws `UnsupportedOperation` | ❌ throws `UnsupportedOperation` |
 | hotspot | ✅ verified live | ✅ verified live (`hostapd` + `dnsmasq`) | ❌ throws `UnsupportedOperation` | ❌ throws `UnsupportedOperation` |
 | hotspot channel / country | channel ✅ verified live; a country is refused (`UnsupportedOperation`) | ✅ both verified live | ❌ | ❌ |
@@ -511,9 +535,10 @@ behind every "verified live" cell above. `wifi watch` (Linux only, either
 backend) was verified live in three of its five states — see the CLI
 reference below.
 
-The Windows backend last ran on a real machine in 2019, against the 0.x
-series, where scan and connect worked. Nothing in the 3.x line has been run on
-Windows; `NetshBackend` and `ProfileFile` are covered by fixtures only.
+The Windows backend was run on Windows 10 (English) for 3.6.0. `netsh` prints its
+labels in the language of the system and the library reads the English ones, so
+it is not expected to work on a Windows in another language. Windows 11, and
+open, WEP and WPA3 networks on Windows, were not run.
 
 On Windows, a 6 GHz network is only reported as `Band::GHz6` when `netsh`
 prints a `Band :` field for it (Windows 11 22H2 and later); on older
@@ -590,9 +615,9 @@ Since 3.2, `ShellCommandRunner` execs with an argv array
 no `/bin/sh -c` (or, on Windows, a bare `cmd` wrapper) sits between this
 library and the tool it runs — one fewer process, and one fewer place a
 secret could show up in `ps`. The one deliberate exception is
-`NetshBackend::scan()`'s `cmd /c "chcp 65001 >nul & netsh …"` composite,
-which keeps working unchanged: `cmd` is the program there, not a shell
-wrapper around one. A command can also carry input for the child's stdin
+`NetshBackend`'s `cmd /c "chcp 65001 >nul & netsh …"` line, which holds
+nothing but constants. It goes to `cmd.exe` as one string, since PHP 8.2.18 and
+8.3.6 escape `>` and `&` in the array form. A command can also carry input for the child's stdin
 (`Command::$stdin`, masked in `toDisplay()` as `<<< '***'` when
 `$stdinIsSecret` is set) — the mechanism both Linux backends use below.
 
@@ -667,6 +692,7 @@ of this repository it is `php bin/wifi`.
 | `hotspot status` | — | Print `active` or `inactive` |
 | `provision` | `--ssid=`, `--password-file=`, `--port=`, `--timeout=`, `--channel=`, `--country=`, `--device=` | Raise a setup hotspot with a captive-portal page a phone uses to put the device on a network; exits 0 once it has joined, 1 after `--timeout` (default 900) seconds. Without `--ssid` the hotspot is `<hostname>-setup`; without `--password-file` a random passphrase is generated and printed |
 | `watch` | `--ssid=`, `--interval=`, `--retry=`, `--hotspot-ssid=`, `--hotspot-password-file=`, `--device=`, `--once` | Keep rejoining a network, raising a provisioning hotspot when it cannot (requires `SupportsHotspot`, i.e. either Linux backend) |
+| `scanner` | `--port=`, `--once` | Open a page with the networks around and the least busy channel, on port 8766 unless `--port` is given; `--once` prints one scan instead |
 | `wardrive record [file]` | `--device=`, `--port=` | Write down every network heard, to `scans.jsonl` unless a file is given, with a page for the phone (Linux, root) |
 | `wardrive map <recording> <route.gpx>` | `--output=`, `--streets`, `--hide-home=`, `--shift=`, `--wigle=` | Put the recorded networks on a map |
 

@@ -1,5 +1,17 @@
 # Upgrade Guide
 
+## 3.5 → 3.6
+
+Nothing changes in the API. What behaves differently:
+
+- **`NetshBackend::connect()` waits until Windows is on the network**, which takes
+  at least two seconds. It throws `CommandFailed` if that does not happen within
+  15 seconds. It used to return at once, whatever became of the join.
+- **`NetshBackend::scan()` returns one network per access point.** A router with
+  two radios under one name is two entries. `uniqueBySsid()` gives one per name.
+- **On macOS one network has `connected === true` even when every name is
+  hidden.** There used to be none.
+
 ## 3.3 → 3.3.1
 
 Nothing breaks for calling code. What behaves differently:

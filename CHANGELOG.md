@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.6.0] - 2026-12-31
+
+A Wi-Fi scanner that finds the least busy channel, and Windows works again. What
+behaves differently on Windows is in [UPGRADE.md](UPGRADE.md#35--36). Run live on
+the maintainer's Raspberry Pi, Mac and a Windows 10 computer, see
+[docs/verified-on.md](docs/verified-on.md).
+
+### Added
+- **`wifi scanner`** opens a page with the networks around, how busy each channel
+  is and which one to set on the router. `--once` prints one scan in the
+  terminal. Linux, macOS and Windows.
+- **`WiFi::rescan()`** makes the system look for networks before `scan()`, behind
+  the new `Backend\SupportsRescan`. NetworkManager without the right to scan and
+  Windows otherwise return what they heard last.
+- **`WiFi::link()` on Windows**, and with it `wifi heatmap`.
+
+### Fixed
+- **Windows saw no networks at all on PHP 8.2.18, 8.3.6 and newer.** PHP began to
+  escape `>` and `&` for `cmd.exe`, and every scan ended with "Parameter format
+  not correct".
+- **`NetshBackend::connect()` reported success before Windows had joined the
+  network, and also when it never did.** `netsh` only hands the request over. A
+  join that does not happen within 15 seconds is a `CommandFailed` now.
+- **`NetshBackend::scan()` returns every access point of a network**, where it
+  returned only the first one of each name.
+- **macOS: the connected network is marked as connected** also when the system
+  hides its name.
+- A network name that is not valid UTF-8 no longer breaks the JSON of the setup
+  page and of the scanner.
+
 ## [3.5.0] - 2026-12-30
 
 Wardriving with a Raspberry Pi and a phone. Nothing breaks calling code. Run
