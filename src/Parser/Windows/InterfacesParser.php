@@ -16,7 +16,7 @@ use Sanchescom\WiFi\Value\Signal;
  */
 final class InterfacesParser
 {
-    private const FIELD = '/^\s*(?:AP )?(Name|BSSID|SSID|Channel|Band|Signal)\s*:\s*(.+?)\s*$/m';
+    private const FIELD = '/^\s*(?:AP )?(Name|State|BSSID|SSID|Channel|Band|Signal)\s*:\s*(.+?)\s*$/m';
 
     public function parse(string $output): InterfaceInfo
     {
@@ -28,11 +28,13 @@ final class InterfacesParser
         $channel = null;
         $band = null;
         $signal = null;
+        $state = null;
 
         /** @var array<int, array{0: string, 1: string, 2: string}> $matches */
         foreach ($matches as [, $key, $value]) {
             match ($key) {
                 'Name' => $device ??= new Device($value),
+                'State' => $state ??= $value,
                 'BSSID' => $bssid ??= Bssid::tryFrom($value),
                 'SSID' => $ssid ??= $value,
                 'Channel' => $channel ??= is_numeric($value) ? (int) $value : null,
@@ -49,6 +51,7 @@ final class InterfacesParser
             $channel,
             $channel === null ? null : $band ?? ($channel <= 14 ? Band::GHz2_4 : Band::GHz5),
             $signal,
+            $state === 'connected',
         );
     }
 }

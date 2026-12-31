@@ -18,6 +18,7 @@ final readonly class InterfaceInfo
         public ?int $channel = null,
         public ?Band $band = null,
         public ?Signal $signal = null,
+        public bool $connected = false,
     ) {
     }
 }

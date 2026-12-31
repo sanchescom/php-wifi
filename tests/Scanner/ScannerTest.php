@@ -178,7 +178,7 @@ final class ScannerTest extends TestCase
         $response = (new ScannerPage(new WiFi(new NetshBackend($runner))))->handle('localhost', '/scan');
 
         $this->assertSame(200, $response->status);
-        $this->assertSame(['powershell', 'cmd', 'netsh'], array_column($runner->commands, 'program'));
+        $this->assertSame(['powershell', 'cmd', 'cmd'], array_column($runner->commands, 'program'));
         $this->assertFileExists((string) array_slice($runner->commands[0]->arguments, -1)[0]);
     }
 

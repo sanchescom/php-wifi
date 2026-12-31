@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Sanchescom\WiFi\Backend;
 
+use Closure;
 use Sanchescom\WiFi\Backend\Windows\ProfileFile;
 use Sanchescom\WiFi\Exception\CommandFailed;
 use Sanchescom\WiFi\Exception\DeviceNotFound;
 use Sanchescom\WiFi\Exception\PermissionDenied;
+use Sanchescom\WiFi\Parser\Windows\InterfaceInfo;
 use Sanchescom\WiFi\Parser\Windows\InterfacesParser;
 use Sanchescom\WiFi\Parser\Windows\NetworksParser;
 use Sanchescom\WiFi\Shell\Command;
@@ -30,7 +32,7 @@ use Sanchescom\WiFi\Value\Security;
 final class NetshBackend implements Backend, SupportsLink, SupportsRescan
 {
     /**
-     * The one allowed composite command: it contains no user data, only a
+     * The one kind of composite command allowed: it contains no user data, only a
      * constant code-page switch (so netsh prints UTF-8) chained with the
      * scan command via cmd's `&`.
      *
@@ -38,10 +40,22 @@ final class NetshBackend implements Backend, SupportsLink, SupportsRescan
      */
     private const NETWORKS_COMMAND_ARGUMENTS = ['/c', 'chcp 65001 >nul & netsh wlan show networks mode=Bssid'];
 
+    /** The other one, for the same reason: names have to match those of the scan. @var list<string> */
+    private const INTERFACES_COMMAND_ARGUMENTS = ['/c', 'chcp 65001 >nul & netsh wlan show interfaces'];
+
+    /** How often connect() looks, once a second, whether Windows has joined the network. */
+    private const JOIN_ATTEMPTS = 15;
+
+    private readonly Closure $sleep;
+
     public function __construct(
         private readonly CommandRunner $runner,
         private readonly ?string $profileDirectory = null,
+        ?Closure $sleep = null,
     ) {
+        $this->sleep = $sleep ?? static function (int $seconds): void {
+            sleep($seconds);
+        };
     }
 
     public function scan(): NetworkCollection
@@ -49,8 +63,7 @@ final class NetshBackend implements Backend, SupportsLink, SupportsRescan
         $networksResult = $this->run(new Command('cmd', self::NETWORKS_COMMAND_ARGUMENTS));
         $networks = (new NetworksParser())->parse($networksResult->stdout);
 
-        $interfacesResult = $this->run(new Command('netsh', ['wlan', 'show', 'interfaces']));
-        $connectedBssid = (new InterfacesParser())->parse($interfacesResult->stdout)->connectedBssid;
+        $connectedBssid = $this->interfaces()->connectedBssid;
 
         if ($connectedBssid !== null) {
             $networks = array_map(
@@ -81,16 +94,53 @@ final class NetshBackend implements Backend, SupportsLink, SupportsRescan
             $path = $profile->create($credentials->password ?? '');
 
             $this->run(new Command('netsh', ['wlan', 'add', 'profile', 'filename=' . $path]));
-            $this->run(new Command('netsh', [
+            $connect = new Command('netsh', [
                 'wlan',
                 'connect',
                 'interface=' . $device->name,
                 'ssid=' . $ssid,
                 'name=' . $ssid,
-            ]));
+            ]);
+            $this->run($connect);
         } finally {
             $profile->delete();
         }
+
+        $this->awaitJoin($ssid, $connect);
+    }
+
+    /**
+     * `netsh wlan connect` only hands the request over and exits 0, whatever becomes of it. Twice in a
+     * row, since a computer that was on this network already may still say so for a moment.
+     *
+     * @throws CommandFailed when Windows is not on the network in time
+     */
+    private function awaitJoin(string $ssid, Command $connect): void
+    {
+        $seen = 0;
+
+        for ($attempt = 0; $attempt < self::JOIN_ATTEMPTS; $attempt++) {
+            ($this->sleep)(1);
+            $info = $this->interfaces();
+            $seen = $info->connected && $info->connectedSsid === $ssid ? $seen + 1 : 0;
+
+            if ($seen === 2) {
+                return;
+            }
+        }
+
+        throw CommandFailed::despiteZeroExit($connect, new CommandResult(0, '', sprintf(
+            'Windows did not join "%s" within %d seconds. Check the passphrase and that the network is in range.',
+            $ssid,
+            self::JOIN_ATTEMPTS,
+        )), Os::Windows);
+    }
+
+    private function interfaces(): InterfaceInfo
+    {
+        return (new InterfacesParser())->parse(
+            $this->run(new Command('cmd', self::INTERFACES_COMMAND_ARGUMENTS))->stdout,
+        );
     }
 
     public function disconnect(Device $device): void
@@ -100,16 +150,13 @@ final class NetshBackend implements Backend, SupportsLink, SupportsRescan
 
     public function detectDevice(): Device
     {
-        $result = $this->run(new Command('netsh', ['wlan', 'show', 'interfaces']));
-
-        return (new InterfacesParser())->parse($result->stdout)->device
+        return $this->interfaces()->device
             ?? throw DeviceNotFound::onThisSystem('netsh wlan show interfaces listed no wireless interface');
     }
 
     public function link(): ?Link
     {
-        $info = (new InterfacesParser())
-            ->parse($this->run(new Command('netsh', ['wlan', 'show', 'interfaces']))->stdout);
+        $info = $this->interfaces();
 
         return $info->connectedBssid === null || $info->signal === null
             ? null
