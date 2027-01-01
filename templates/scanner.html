@@ -131,6 +131,7 @@ async function run() {
       show(data);
       status(`${data.networks.length} networks, ${new Date().toLocaleTimeString()}`);
     } catch (error) {
+      earlier = [];
       status(error instanceof TypeError ? 'The scanner has stopped. Start it again and reload.' : error.message, true);
     }
     await new Promise(done => setTimeout(done, PAUSE));

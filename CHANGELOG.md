@@ -11,7 +11,8 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - **`wifi scanner`: one bad reading no longer changes the advice.** The page goes
   by the strongest of the last three readings of an access point. The Raspberry
-  Pi's own radio sometimes reports a strong one 30 to 40 dB too weak.
+  Pi's own radio sometimes reports a strong one 30 to 40 dB too weak. Not on
+  macOS, which does not tell access points apart.
 
 ## [3.6.0] - 2026-12-31
 

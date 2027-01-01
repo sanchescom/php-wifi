@@ -157,8 +157,15 @@ final class WardriveCommand
     }
 
     /** @param list<string> $arguments */
-    public function upload(array $arguments, string|false $credentials): void
+    public function upload(array $arguments, bool $wantsChanges, string|false $credentials): void
     {
+        // Ignored in silence, it would publish the home somebody asked to leave out.
+        if ($wantsChanges) {
+            throw new InvalidArgument(
+                'wardrive upload sends the file as it is. Give --hide-home and --shift to wardrive map, with --wigle.',
+            );
+        }
+
         if (count($arguments) !== 1) {
             throw new InvalidArgument('wardrive upload: give the CSV file that map wrote with --wigle.');
         }

@@ -166,6 +166,20 @@ final class ScannerTest extends TestCase
             $this->assertSame([-80.0, $raw], $load($nonsense));
         }
 
+        $silent = Survey::of(new NetworkCollection([new Network(
+            'Near',
+            false,
+            $near->bssid,
+            1,
+            Band::GHz2_4,
+            null,
+            null,
+            Security::WPA2,
+            '',
+            false,
+        )]), true, $raw)->toArray();
+        $this->assertSame([-80.0, []], [$silent['networks'][0]['dbm'], $silent['heard']]);
+
         $gone = Survey::of(new NetworkCollection([]), true, $raw)->toArray();
         $this->assertSame([], $gone['networks'], 'a network that is gone does not come back');
     }

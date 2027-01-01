@@ -68,14 +68,17 @@ final readonly class Survey
         $readings = [];
 
         foreach ($heard as $bssid => $network) {
-            if ($network->bssid === null || $network->signal === null) {
+            if ($network->bssid === null) {
                 continue;
             }
 
-            $readings[(string) $bssid] = $network->signal->dbm;
+            if ($network->signal !== null) {
+                $readings[(string) $bssid] = $network->signal->dbm;
+            }
+
             $before = $earlier[$bssid] ?? null;
 
-            if (is_numeric($before) && $before <= 0 && $before > $network->signal->dbm) {
+            if (is_numeric($before) && $before <= 0 && $before > ($network->signal->dbm ?? -INF)) {
                 $heard[$bssid] = $network->withSignal(Signal::fromDbm((float) $before));
             }
         }

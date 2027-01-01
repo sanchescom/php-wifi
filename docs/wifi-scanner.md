@@ -59,7 +59,8 @@ better than yours, the advice is to stay.
 
 The page goes by the strongest of the last three readings of a network. One scan
 alone can be far off: my Raspberry Pi sometimes reports a strong access point 30
-to 40 dB too weak. `--once` has only one scan to go by.
+to 40 dB too weak. `--once` has only one scan to go by, and so has the page on
+macOS, which does not say which access point is which.
 
 ## What it does not know
 

@@ -1495,3 +1495,21 @@ $ sudo wifi scanner --once
   Windows.
 - The page of `wifi heatmap` in a browser on Windows.
 - Two Wi-Fi adapters in one Windows computer: tests only.
+
+# Verified on real hardware — after 3.6.0
+
+Run on **2027-01-01** on the maintainer's Raspberry Pi 4 (Debian 13,
+NetworkManager 1.52.1, PHP 8.4.24), which lay still and was joined to the router.
+
+## The scanner goes by the last three readings
+
+A script asked `/scan` the way the page does, 37 times in about five minutes. The
+router on channel 1, normally between -50 and -56 dBm, read below -65 in 6 of the
+37 scans (-72.5, -73, -80.5, -82.5, -83 and -85). The page showed it between -50
+and -55 every time. The script of the page itself ran in Chrome on the Mac against
+made-up scans, and sent the strongest of the last two readings along.
+
+## Not verified
+
+- `wifi wardrive upload` against wigle.net itself. A stand-in on the Mac received
+  the file unchanged, and a refused token was reported.

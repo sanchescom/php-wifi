@@ -13,14 +13,15 @@ use Sanchescom\WiFi\Wardrive\WigleUpload;
 
 final class WigleUploadTest extends TestCase
 {
-    private const CSV = "WigleWifi-1.6,appRelease=1\nMAC,SSID\n02:00:00:00:00:01,Cafe\n";
+    private const CSV = "WigleWifi-1.6,appRelease=1,model=php-wifi,release=1\nMAC,SSID\n02:00:00:00:00:01,Cafe\n";
 
     /** @return array<string, array{string, string, string}> */
     public static function slips(): array
     {
         return [
             'a recording' => ['{"boot":"x"}' . "\n\n", 'name:token', 'not a file made with --wigle'],
-            'no networks' => ["WigleWifi-1.6,a\nMAC,SSID\n", 'name:token', 'no networks in it'],
+            'no networks' => ["WigleWifi-1.6,appRelease=1,model=php-wifi,release=1\nMAC,SSID\n", 'name:token', 'no networks in it'],
+            'another program' => [str_replace('php-wifi', 'Pixel', self::CSV), 'name:token', 'not a file made with'],
             'only the token' => [self::CSV, 'token', '<API Name>:<API Token>'],
             'two lines' => [self::CSV, "name:token\nname:token", '<API Name>:<API Token>'],
         ];

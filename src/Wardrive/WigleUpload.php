@@ -23,8 +23,8 @@ final class WigleUpload
      */
     public static function send(string $csv, string $credentials, string $url = self::URL): string
     {
-        // Not just any file: a recording, or the token itself, must not end up there by a slip.
-        if (preg_match('/^WigleWifi-1\.\d[^\n]*\n[^\n]+\n[^\n]/', $csv) !== 1) {
+        // Not just any file: a recording, the token itself, or what another program saved with nothing left out.
+        if (preg_match('/^WigleWifi-1\.6,[^\n]*,model=php-wifi,[^\n]*\n[^\n]+\n[^\n]/', $csv) !== 1) {
             throw new InvalidArgument('This is not a file made with --wigle, or it has no networks in it.');
         }
 
@@ -36,6 +36,7 @@ final class WigleUpload
             throw new InvalidArgument('The token file must hold <API Name>:<API Token> from wigle.net/account.');
         }
 
+        // ponytail: the whole file in memory, twice. Making it took more than that; stream it if that changes.
         $boundary = bin2hex(random_bytes(16));
         $stream = @fopen($url, 'r', false, stream_context_create(['http' => [
             'method' => 'POST',
