@@ -24,4 +24,5 @@ $host = $_SERVER['HTTP_HOST'] ?? '';
 (new ScannerPage(WiFiCli::buildWifi()[0]))->handle(
     is_string($host) ? $host : '',
     (string) parse_url(is_string($uri) ? $uri : '/', PHP_URL_PATH),
+    $_GET['heard'] ?? null,
 )->send();

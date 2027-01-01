@@ -20,6 +20,23 @@ final readonly class Network
     ) {
     }
 
+    /** A clone with only `signal` changed; every other field is copied as-is. */
+    public function withSignal(Signal $signal): self
+    {
+        return new self(
+            ssid: $this->ssid,
+            ssidHidden: $this->ssidHidden,
+            bssid: $this->bssid,
+            channel: $this->channel,
+            band: $this->band,
+            frequency: $this->frequency,
+            signal: $signal,
+            security: $this->security,
+            securityFlags: $this->securityFlags,
+            connected: $this->connected,
+        );
+    }
+
     /** A clone with only `connected` changed; every other field is copied as-is. */
     public function withConnected(bool $connected): self
     {

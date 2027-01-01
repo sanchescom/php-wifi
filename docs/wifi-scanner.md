@@ -57,6 +57,10 @@ A strong network counts for more than a weak one. Your own network does not
 count, and neither does its other band. If the best channel is only a little
 better than yours, the advice is to stay.
 
+The page goes by the strongest of the last three readings of a network. One scan
+alone can be far off: my Raspberry Pi sometimes reports a strong access point 30
+to 40 dB too weak. `--once` has only one scan to go by.
+
 ## What it does not know
 
 - How much traffic a network carries. A quiet network with a strong signal

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **`wifi scanner`: one bad reading no longer changes the advice.** The page goes
+  by the strongest of the last three readings of an access point. The Raspberry
+  Pi's own radio sometimes reports a strong one 30 to 40 dB too weak.
+
 ## [3.6.0] - 2026-12-31
 
 A Wi-Fi scanner that finds the least busy channel, and Windows works again. What
