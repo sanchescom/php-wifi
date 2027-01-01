@@ -9,6 +9,7 @@ use Sanchescom\WiFi\Backend\BackendFactory;
 use Sanchescom\WiFi\Backend\SupportsHotspot;
 use Sanchescom\WiFi\Backend\SupportsKnownNetworks;
 use Sanchescom\WiFi\Backend\SupportsLink;
+use Sanchescom\WiFi\Backend\SupportsRescan;
 use Sanchescom\WiFi\Exception\InvalidArgument;
 use Sanchescom\WiFi\Exception\UnsupportedOperation;
 use Sanchescom\WiFi\Shell\CommandRunner;
@@ -95,6 +96,17 @@ final class WiFi
         return $this->backend instanceof SupportsLink
             ? $this->backend->link()
             : throw UnsupportedOperation::by($this->backend::class, SupportsLink::class);
+    }
+
+    /**
+     * Has the system look for networks before the next {@see self::scan()}: about three seconds with
+     * NetworkManager, five with `wpa_cli` and on Windows. Elsewhere `scan()` sees to it, and this does nothing.
+     *
+     * @return bool false when the system would not, and the next scan may be minutes old
+     */
+    public function rescan(): bool
+    {
+        return !$this->backend instanceof SupportsRescan || $this->backend->rescan();
     }
 
     /** @return list<KnownNetwork> */

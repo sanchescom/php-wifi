@@ -93,7 +93,23 @@ See CHANGELOG.md and docs/verified-on.md. `wifi wardrive`. It went ahead of
 - A drive with the released command. The one behind the map used a prototype.
 - A USB GPS receiver, for a drive without a phone.
 
-## 3.6.0 — `wifi doctor` and events
+## 3.6.0 — shipped
+
+See CHANGELOG.md and docs/verified-on.md. `wifi scanner`, and Windows verified for
+the first time in the 3.x line. It went ahead of `wifi doctor` because far more
+people search for a scanner. Left open:
+
+- Windows in another language than English, and Windows 11.
+- On Windows a failed join does not say why, and leaves its profile saved in
+  place of the one that was there.
+
+## Next, by what people search for
+
+1. **Uploading a drive to [wigle.net](https://wigle.net/)** from `wifi wardrive`.
+2. **Who is on my Wi-Fi**: the devices in the network.
+3. **`wifi doctor`**, below.
+
+## Later — `wifi doctor` and events
 
 - **`wifi doctor`**: explains why a device cannot get online, with the fix for
   each finding. Checks: rfkill block, unset country code, missing `netdev`
@@ -107,7 +123,7 @@ See CHANGELOG.md and docs/verified-on.md. `wifi wardrive`. It went ahead of
   blinking while the hotspot is up, solid when connected, fast on a failure.
   php-wifi does not depend on femus; the example only listens to the events.
 
-## 3.7.0 — `EspAtBackend` (experimental)
+## Later — `EspAtBackend` (experimental)
 
 php-wifi through an ESP8266 (ESP-01S) running AT firmware over a serial port.
 The AT commands map almost one to one onto `Backend`: `AT+CWLAP` (scan, with
@@ -142,7 +158,7 @@ Not scheduled until someone asks for them.
 - **macOS CoreWLAN helper.** The only way to get real SSIDs and BSSIDs on
   macOS 14+ is a small signed Swift helper that talks to CoreWLAN and returns
   JSON; that is a different, platform-specific project. php-wifi ships the
-  best `system_profiler` can do and says so. 3.7.0's `EspAtBackend` offers
+  best `system_profiler` can do and says so. `EspAtBackend` would offer
   real SSIDs on macOS through hardware instead.
 - **A web dashboard.** A permanent web UI that can change Wi-Fi needs root
   and becomes the device's biggest attack surface: authentication, CSRF,

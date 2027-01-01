@@ -16,6 +16,7 @@ use Sanchescom\WiFi\Exception\UnsupportedOperation;
 use Sanchescom\WiFi\Heatmap\HeatmapPage;
 use Sanchescom\WiFi\Test\Support\FakeCommandRunner;
 use Sanchescom\WiFi\Value\Band;
+use Sanchescom\WiFi\Value\Link;
 use Sanchescom\WiFi\WiFi;
 
 final class HeatmapTest extends TestCase
@@ -82,11 +83,27 @@ final class HeatmapTest extends TestCase
     }
 
     #[Test]
-    public function windows_is_refused(): void
+    public function a_backend_that_cannot_tell_is_refused(): void
     {
         $this->expectException(UnsupportedOperation::class);
 
-        (new WiFi(new NetshBackend(new FakeCommandRunner([]))))->link();
+        (new WiFi($this->createStub(Backend::class)))->link();
+    }
+
+    #[Test]
+    public function on_windows_the_link_comes_from_netsh(): void
+    {
+        $link = static fn (string $output): ?Link => (new WiFi(new NetshBackend(new FakeCommandRunner([
+            'wlan show interfaces' => $output,
+        ]))))->link();
+
+        $connected = $link(__DIR__ . '/../Fixtures/windows/Interfaces.txt');
+
+        $this->assertSame([-54.5, Band::GHz2_4, 7], [$connected?->signal->dbm, $connected?->band, $connected?->channel]);
+        $this->assertNull($link("    Name : Wi-Fi\n    State : disconnected\n"));
+        $this->assertSame(Band::GHz6, $link(
+            "    Name : Wi-Fi\n    AP BSSID : 04:8d:38:22:78:9e\n    Band : 6 GHz\n    Channel : 37\n    Signal : 80%\n",
+        )?->band);
     }
 
     #[Test]

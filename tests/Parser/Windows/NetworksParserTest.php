@@ -137,6 +137,28 @@ final class NetworksParserTest extends TestCase
         $this->assertSame(5180, $fiveGhzNoBandLine->frequency);
     }
 
+    #[Test]
+    public function every_access_point_of_a_name_is_a_network_of_its_own(): void
+    {
+        $networks = (new NetworksParser())->parse(<<<'TXT'
+            SSID 1 : Home
+                Network type            : Infrastructure
+                Authentication          : WPA2-Personal
+                Encryption              : CCMP
+                BSSID 1                 : 04:8d:38:22:78:9e
+                     Signal             : 80%
+                     Channel            : 6
+                BSSID 2                 : 04:8d:38:22:78:9f
+                     Channel            : 36
+
+            TXT);
+
+        $this->assertSame([6, 36], array_column($networks, 'channel'));
+        $this->assertSame(['Home', 'Home'], array_column($networks, 'ssid'));
+        $this->assertSame([Security::WPA2, Security::WPA2], array_column($networks, 'security'));
+        $this->assertNull($networks[1]->signal, 'not taken over from the first access point');
+    }
+
     private static function fixture(string $name): string
     {
         return (string) file_get_contents(self::FIXTURES . '/' . $name);

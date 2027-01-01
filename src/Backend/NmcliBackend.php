@@ -37,7 +37,7 @@ use Sanchescom\WiFi\Value\NetworkCollection;
  * carries `LC_ALL=C` so parser output stays locale-independent: `LANG=C`
  * alone loses to an `LC_ALL` inherited from the caller's environment.
  */
-final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHotspot, SupportsLink
+final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHotspot, SupportsLink, SupportsRescan
 {
     private const HOTSPOT_CONNECTION_NAME = 'Hotspot';
 
@@ -75,6 +75,29 @@ final class NmcliBackend implements Backend, SupportsKnownNetworks, SupportsHots
         $result = $this->run($command);
 
         return new NetworkCollection((new ListParser())->parse($result->stdout));
+    }
+
+    /**
+     * NetworkManager lets root and whoever sits at the desktop start a scan. Anyone else, over SSH for one,
+     * gets the old list from `--rescan yes` too, with exit 0 and no word about it, so the right is asked for.
+     */
+    public function rescan(): bool
+    {
+        $rights = $this->runner->run(new Command(
+            'nmcli',
+            ['--terse', '--fields', 'PERMISSION,VALUE', 'general', 'permissions'],
+            ['LC_ALL' => 'C'],
+        ));
+
+        if (!str_contains($rights->stdout, 'org.freedesktop.NetworkManager.wifi.scan:yes')) {
+            return false;
+        }
+
+        return $this->runner->run(new Command(
+            'nmcli',
+            ['--terse', '--fields', 'SSID', 'device', 'wifi', 'list', '--rescan', 'yes'],
+            ['LC_ALL' => 'C'],
+        ))->isSuccessful();
     }
 
     /**

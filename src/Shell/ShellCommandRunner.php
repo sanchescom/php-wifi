@@ -115,7 +115,13 @@ final class ShellCommandRunner implements CommandRunner
             set_error_handler(static fn (): bool => true);
 
             try {
-                $process = proc_open($command->toArgv(), $descriptors, $pipes, null, $this->environment($command));
+                $process = proc_open(
+                    $this->commandLine($command),
+                    $descriptors,
+                    $pipes,
+                    null,
+                    $this->environment($command),
+                );
             } finally {
                 restore_error_handler();
             }
@@ -138,6 +144,25 @@ final class ShellCommandRunner implements CommandRunner
             @unlink($stdoutPath);
             @unlink($stderrPath);
         }
+    }
+
+    /**
+     * The two constant lines of NetshBackend go to proc_open() as they are, and PHP on Windows hands them
+     * to cmd.exe. In the array form PHP escapes `>` and `&` for cmd.exe since 8.2.18 and 8.3.6, so they
+     * would no longer redirect or chain. Everything else keeps that escaping.
+     *
+     * @return string|list<string>
+     */
+    private function commandLine(Command $command): string|array
+    {
+        $line = $command->arguments[1] ?? '';
+
+        return $this->os === Os::Windows
+            && $command->program === 'cmd'
+            && $command->arguments === ['/c', $line]
+            && preg_match('/^chcp 65001 >nul & netsh wlan show (networks mode=Bssid|interfaces)$/D', $line) === 1
+            ? $line
+            : $command->toArgv();
     }
 
     /**

@@ -38,11 +38,11 @@ final class NetshBackendTest extends TestCase
         parent::tearDown();
     }
 
-    private function runner(): FakeCommandRunner
+    private function runner(string $interfaces = self::FIXTURES . '/Interfaces.txt'): FakeCommandRunner
     {
         return new FakeCommandRunner([
             'networks mode=Bssid' => self::FIXTURES . '/Networks.txt',
-            'wlan show interfaces' => self::FIXTURES . '/Interfaces.txt',
+            'wlan show interfaces' => $interfaces,
             'wlan add profile' => '',
             'wlan connect interface=' => '',
             'wlan disconnect interface=' => '',
@@ -53,7 +53,7 @@ final class NetshBackendTest extends TestCase
     public function scan_runs_the_two_netsh_commands_and_marks_the_connected_network(): void
     {
         $runner = $this->runner();
-        $backend = new NetshBackend($runner, $this->dir);
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         $networks = $backend->scan();
 
@@ -68,8 +68,7 @@ final class NetshBackendTest extends TestCase
             ['/c', 'chcp 65001 >nul & netsh wlan show networks mode=Bssid'],
             $runner->commands[0]->arguments,
         );
-        $this->assertSame('netsh', $runner->commands[1]->program);
-        $this->assertSame(['wlan', 'show', 'interfaces'], $runner->commands[1]->arguments);
+        $this->assertSame(['/c', 'chcp 65001 >nul & netsh wlan show interfaces'], $runner->commands[1]->arguments);
     }
 
     #[Test]
@@ -79,7 +78,7 @@ final class NetshBackendTest extends TestCase
             'networks mode=Bssid' => self::FIXTURES . '/Networks.txt',
             'wlan show interfaces' => "There is 1 interface on the system:\n\n    Name : Wireless\n    State : disconnected\n",
         ]);
-        $backend = new NetshBackend($runner, $this->dir);
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         $networks = $backend->scan();
 
@@ -91,7 +90,7 @@ final class NetshBackendTest extends TestCase
     public function detect_device_returns_the_interface_device(): void
     {
         $runner = $this->runner();
-        $backend = new NetshBackend($runner, $this->dir);
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         $device = $backend->detectDevice();
 
@@ -104,7 +103,7 @@ final class NetshBackendTest extends TestCase
         $runner = new FakeCommandRunner([
             'wlan show interfaces' => "There are 0 interfaces on the system.\n",
         ]);
-        $backend = new NetshBackend($runner, $this->dir);
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         try {
             $backend->detectDevice();
@@ -118,11 +117,11 @@ final class NetshBackendTest extends TestCase
     public function connect_scans_then_writes_a_profile_and_runs_add_and_connect(): void
     {
         $runner = $this->runner();
-        $backend = new NetshBackend($runner, $this->dir);
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         $backend->connect('AlphaNet-foiEmE', Credentials::password('hunter2'), new Device('Wireless'));
 
-        $this->assertCount(4, $runner->commands);
+        $this->assertCount(6, $runner->commands, 'and two looks at whether the network was joined');
 
         $add = $runner->commands[2];
         $this->assertSame('netsh', $add->program);
@@ -143,10 +142,44 @@ final class NetshBackendTest extends TestCase
     }
 
     #[Test]
+    public function a_join_that_windows_accepted_but_did_not_make_is_a_failure(): void
+    {
+        $down = "    Name : Wireless\n    State : disconnected\n";
+        $up = "    Name : Wireless\n    State : connected\n    SSID : Home\n    BSSID : 04:8d:38:22:78:9e\n";
+        $join = function (array $states): ?string {
+            $runner = new FakeCommandRunner([
+                'networks mode=Bssid' => self::FIXTURES . '/Networks.txt',
+                'wlan show interfaces' => $states,
+                'wlan add profile' => '',
+                'wlan connect interface=' => 'Connection request was completed successfully.',
+            ]);
+
+            try {
+                (new NetshBackend($runner, $this->dir, static fn (int $seconds) => null))
+                    ->connect('Home', Credentials::password('wrong-one'), new Device('Wireless'));
+            } catch (CommandFailed $exception) {
+                return $exception->getMessage();
+            }
+
+            return null;
+        };
+
+        // The first state answers the scan before the join.
+        $this->assertNull($join([$down, $down, $up, $up]));
+        $this->assertStringContainsString('did not join "Home" within 15 seconds', (string) $join([$down, $down]));
+        $this->assertNotNull($join([$up, $up, $down]), 'the old connection to the same network, still going down');
+        $this->assertNotNull($join([$down, str_replace('Home', 'Other', $up)]));
+
+        $other = str_replace('Wireless', 'Second adapter', $up);
+        $this->assertNotNull($join([$other . $down]), 'another adapter is on the network');
+        $this->assertNull($join([str_replace('Wireless', 'Second adapter', $down) . $up]));
+    }
+
+    #[Test]
     public function connect_never_puts_the_password_in_a_command_argument(): void
     {
         $runner = $this->runner();
-        $backend = new NetshBackend($runner, $this->dir);
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         $backend->connect('AlphaNet-foiEmE', Credentials::password('hunter2'), new Device('Wireless'));
 
@@ -160,8 +193,8 @@ final class NetshBackendTest extends TestCase
     #[Test]
     public function connect_falls_back_to_unknown_security_when_the_ssid_is_not_found_in_the_scan(): void
     {
-        $runner = $this->runner();
-        $backend = new NetshBackend($runner, $this->dir);
+        $runner = $this->runner("    Name : Wireless\n    State : connected\n    SSID : Unknown Network\n");
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         $backend->connect('Unknown Network', Credentials::none(), new Device('Wireless'));
 
@@ -179,7 +212,7 @@ final class NetshBackendTest extends TestCase
     #[Test]
     public function connect_with_no_credentials_renders_the_open_template_with_an_empty_key_and_still_cleans_up(): void
     {
-        $inner = $this->runner();
+        $inner = $this->runner("    Name : Wireless\n    State : connected\n    SSID : Unknown Network\n");
         $runner = new class ($inner) implements CommandRunner {
             public ?string $capturedProfileXml = null;
 
@@ -205,7 +238,7 @@ final class NetshBackendTest extends TestCase
             }
         };
 
-        $backend = new NetshBackend($runner, $this->dir);
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         $backend->connect('Unknown Network', Credentials::none(), new Device('Wireless'));
 
@@ -232,7 +265,7 @@ final class NetshBackendTest extends TestCase
                 'stderr' => 'The wireless connection could not be established.',
             ],
         ]);
-        $backend = new NetshBackend($runner, $this->dir);
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         $profilePath = null;
 
@@ -258,7 +291,7 @@ final class NetshBackendTest extends TestCase
                 'stderr' => 'The wireless local area network interface is powered down.',
             ],
         ]);
-        $backend = new NetshBackend($runner, $this->dir);
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         try {
             $backend->connect('AlphaNet-foiEmE', Credentials::password('hunter2'), new Device('Wireless'));
@@ -273,7 +306,7 @@ final class NetshBackendTest extends TestCase
     public function disconnect_runs_the_exact_netsh_command(): void
     {
         $runner = $this->runner();
-        $backend = new NetshBackend($runner, $this->dir);
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         $backend->disconnect(new Device('Wireless'));
 
@@ -292,7 +325,7 @@ final class NetshBackendTest extends TestCase
                 'stderr' => 'Not authorized to configure wireless profiles.',
             ],
         ]);
-        $backend = new NetshBackend($runner, $this->dir);
+        $backend = new NetshBackend($runner, $this->dir, static fn (int $seconds) => null);
 
         $this->expectException(PermissionDenied::class);
 
