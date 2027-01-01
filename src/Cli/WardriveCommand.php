@@ -16,10 +16,11 @@ use Sanchescom\WiFi\Wardrive\Streets;
 use Sanchescom\WiFi\Wardrive\Survey;
 use Sanchescom\WiFi\Wardrive\Track;
 use Sanchescom\WiFi\Wardrive\WigleCsv;
+use Sanchescom\WiFi\Wardrive\WigleUpload;
 use RuntimeException;
 use splitbrain\phpcli\Options;
 
-/** `wifi wardrive record` in the car, `wifi wardrive map` at home. */
+/** `wifi wardrive record` in the car, `map` at home, `upload` to share it. */
 final class WardriveCommand
 {
     /** One scan in this many seconds leaves the radio time for the phone it is joined to. */
@@ -31,8 +32,13 @@ final class WardriveCommand
     public static function register(Options $options): void
     {
         $options->registerCommand('wardrive', 'Record networks from a moving car, then put them on a map');
-        $options->registerArgument('action', 'record or map', true, 'wardrive');
-        $options->registerArgument('recording', 'The recording (record: default scans.jsonl)', false, 'wardrive');
+        $options->registerArgument('action', 'record, map or upload', true, 'wardrive');
+        $options->registerArgument(
+            'recording',
+            'The recording (record: default scans.jsonl); upload: the CSV file of --wigle',
+            false,
+            'wardrive',
+        );
         $options->registerArgument('route', 'map: the GPX file of a tracker app', false, 'wardrive');
 
         foreach (
@@ -41,6 +47,7 @@ final class WardriveCommand
                 'port' => 'record: port of the page for the phone (default: 8080)',
                 'output' => 'map: the file to write (default: wardrive.html)',
                 'wigle' => 'map: also write a CSV file for wigle.net; nothing is uploaded',
+                'token-file' => 'upload: file with <API Name>:<API Token> of wigle.net/account ("-": stdin)',
                 'hide-home' => 'map: leave out this many metres around both ends of the route, and what moves',
                 'shift' => 'map: seconds to add to the recording\'s time (default: worked out)',
             ] as $name => $help
@@ -145,8 +152,32 @@ final class WardriveCommand
         }
 
         if ($hideHome === null) {
-            echo 'The route may lead to your home: use --hide-home 500 for a map you share.' . PHP_EOL;
+            echo 'The route may lead to your home: use --hide-home 500 for anything you share.' . PHP_EOL;
         }
+    }
+
+    /** @param list<string> $arguments */
+    public function upload(array $arguments, string|false $credentials): void
+    {
+        if (count($arguments) !== 1) {
+            throw new InvalidArgument('wardrive upload: give the CSV file that map wrote with --wigle.');
+        }
+
+        if ($credentials === false) {
+            throw new InvalidArgument(
+                'wardrive upload: --token-file is missing. It holds <API Name>:<API Token> from wigle.net/account.',
+            );
+        }
+
+        $csv = @file_get_contents($arguments[0]);
+
+        if ($csv === false) {
+            throw new InvalidArgument(sprintf('Cannot read "%s".', $arguments[0]));
+        }
+
+        $id = WigleUpload::send($csv, trim($credentials));
+
+        echo sprintf('Uploaded to wigle.net: %s. See https://wigle.net/uploads', $id) . PHP_EOL;
     }
 
     public function record(CommandRunner $runner, string $device, string $file, int $port): void

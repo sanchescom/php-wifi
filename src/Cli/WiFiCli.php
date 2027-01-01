@@ -702,7 +702,11 @@ final class WiFiCli extends CLI
                 $text('shift'),
                 (bool) $options->getOpt('streets'),
             ),
-            default => throw new InvalidArgument('wardrive: the action must be record or map.'),
+            'upload' => (new WardriveCommand())->upload(
+                $arguments,
+                $this->resolvePassword($options, 'token-file', null),
+            ),
+            default => throw new InvalidArgument('wardrive: the action must be record, map or upload.'),
         };
     }
 

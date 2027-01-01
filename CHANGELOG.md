@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **`wifi wardrive upload`** sends the file that `wifi wardrive map --wigle` wrote
+  to wigle.net, under your account there.
+
 ### Fixed
 - **`wifi scanner`: one bad reading no longer changes the advice.** The page goes
   by the strongest of the last three readings of an access point. The Raspberry

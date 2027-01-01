@@ -91,9 +91,18 @@ vendor/bin/wifi wardrive map scans.jsonl route.gpx --hide-home=500
 Places where you stopped on the way stay on the map.
 
 `--wigle=networks.csv` also writes a file in the format of
-[wigle.net](https://wigle.net/), a public map of wireless networks. The command
-uploads nothing. Networks with `_nomap` in the name are left out of this file. I
-have not uploaded one to WiGLE yet.
+[wigle.net](https://wigle.net/), a public map of wireless networks. Networks with
+`_nomap` in the name are left out of this file. Nothing is uploaded until you ask
+for it:
+
+```
+vendor/bin/wifi wardrive upload networks.csv --token-file=wigle-token
+```
+
+You need a WiGLE account. The file `wigle-token` holds one line, the API name and
+the API token from [your account page](https://wigle.net/account) with a colon
+between them. Use `--hide-home` when you make the CSV file, because this command
+cannot take an upload back.
 
 The Pi only notes the names and settings that access points announce. It does
 not join them or record anyone's traffic. The law on this differs between
