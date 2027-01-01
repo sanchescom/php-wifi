@@ -64,6 +64,15 @@ final class InterfacesParserTest extends TestCase
         $this->assertSame(['Wi-Fi', ' Home '], [$info->device?->name, $info->connectedSsid]);
     }
 
+    #[Test]
+    public function the_case_of_an_adapter_name_does_not_matter_in_any_alphabet(): void
+    {
+        $output = "    Name : réseau\n    State : connected\n    SSID : Home\n";
+
+        $this->assertSame('Home', (new InterfacesParser())->parse($output, new Device('RÉSEAU'))->connectedSsid);
+        $this->assertNull((new InterfacesParser())->parse($output, new Device('Wi-Fi'))->connectedSsid);
+    }
+
     private static function fixture(string $name): string
     {
         return (string) file_get_contents(self::FIXTURES . '/' . $name);

@@ -107,18 +107,18 @@ final class ScannerTest extends TestCase
     {
         [$channels, $advice] = self::band(1, self::network('Home', 165, 90, true, Band::GHz5));
 
-        $this->assertSame(['36–48', '149–161', '165'], array_map(strval(...), array_keys($channels)));
-        $this->assertSame('Stay on channel 165. No other choice is clearly freer.', $advice);
+        $this->assertSame(['36–48', '149–161', '165–177'], array_map(strval(...), array_keys($channels)));
+        $this->assertSame('Stay on channels 165–177. No other choice is clearly freer.', $advice);
     }
 
     #[Test]
     public function an_access_point_heard_by_two_adapters_counts_once(): void
     {
-        $heard = static fn (float $quality, bool $connected): Network => new Network(
-            ssid: 'Near',
+        $heard = static fn (float $quality, bool $connected, string $ssid = 'Near', int $channel = 1) => new Network(
+            ssid: $ssid,
             ssidHidden: false,
             bssid: Bssid::from('02:00:00:00:00:01'),
-            channel: 1,
+            channel: $channel,
             band: Band::GHz2_4,
             frequency: null,
             signal: Signal::fromQuality($quality),
@@ -129,8 +129,12 @@ final class ScannerTest extends TestCase
 
         $this->assertSame(0.8, self::band(0, $heard(80, false), $heard(60, false))[0]['1']['load']);
 
-        $networks = Survey::of(new NetworkCollection([$heard(80, false), $heard(60, true)]))->toArray()['networks'];
-        $this->assertSame([[-60.0, true]], array_map(static fn (array $n): array => [$n['dbm'], $n['connected']], $networks));
+        // The adapter that is on it knows its name and channel; the other one hears it louder, without a name.
+        $both = new NetworkCollection([$heard(80, false, '', 11), $heard(60, true), self::network('Loud', 6, 90)]);
+        $this->assertSame([['Loud', 6, false], ['Near', 1, true]], array_map(
+            static fn (array $n): array => [$n['ssid'], $n['channel'], $n['connected']],
+            Survey::of($both)->toArray()['networks'],
+        ));
     }
 
     #[Test]

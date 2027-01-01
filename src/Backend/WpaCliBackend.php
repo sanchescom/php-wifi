@@ -167,6 +167,8 @@ final class WpaCliBackend implements Backend, SupportsKnownNetworks, SupportsHot
             if (!str_contains($exception->result->stdout, 'FAIL-BUSY')) {
                 return false;
             }
+        } catch (DeviceNotFound) {
+            return false;
         }
 
         ($this->sleep)(5_000_000);

@@ -1451,6 +1451,11 @@ same results; `disconnect` and the foreign host were not. The page of the scanne
 answered 6 scans in 32 seconds. `wifi heatmap` served its page and answered 60
 readings in 13 seconds, with long requests to fill the server's log.
 
+A second review changed how an adapter is found by its name and how the readings
+of two adapters are joined. `device`, `scanner --once` and both pages were run once
+more with the same results, and the adapter was found as `WI-FI` too. The joins were
+not repeated after that change.
+
 ## The Raspberry Pi
 
 ```
@@ -1470,6 +1475,10 @@ $ sudo wifi scanner --once
 - With `sudo` the page got a new scan about every three seconds.
 - Without it NetworkManager refused to scan (`not authorized`), the list stayed
   the same, and the scanner said that it may be old.
+- `wifi wardrive` (the 3.5.0 code) as a systemd unit started by itself when the Pi
+  was switched on with a power bank: the first record came 18 seconds after the
+  start. It ran for more than five hours, with no pause longer than 12 seconds.
+  Pulling the plug before that had damaged one line of the file; the rest was read.
 
 ## The Mac
 
@@ -1479,7 +1488,9 @@ $ sudo wifi scanner --once
 
 ## Not verified
 
-- The scanner on `WpaCliBackend`, and in a browser on a Linux desktop.
+- The scanner on `WpaCliBackend`, and in a browser on a Linux desktop. From the
+  code: it asks for two searches per refresh there, and a search that takes longer
+  than five seconds is shown with the list from before it.
 - Windows 11, Windows in another language, and open, WEP or WPA3 networks on
   Windows.
 - The page of `wifi heatmap` in a browser on Windows.

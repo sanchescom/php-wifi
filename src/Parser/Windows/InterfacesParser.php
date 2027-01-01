@@ -25,7 +25,7 @@ final class InterfacesParser
             $output = implode('', array_filter(
                 preg_split('/^(?=\s*Name\s*:)/m', $output) ?: [],
                 static fn (string $block): bool => preg_match('/^\s*Name\s*:\s*(.+?)\s*$/m', $block, $name) === 1
-                    && strcasecmp($name[1], $only->name) === 0,
+                    && mb_strtolower($name[1], 'UTF-8') === mb_strtolower($only->name, 'UTF-8'),
             ));
         }
 

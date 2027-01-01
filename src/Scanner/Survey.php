@@ -25,7 +25,7 @@ final readonly class Survey
     private const NARROW = [1, 6, 11];
 
     /** The 80 MHz blocks of 5 GHz, first and last channel. */
-    private const BLOCKS = [[36, 48], [52, 64], [100, 112], [116, 128], [132, 144], [149, 161]];
+    private const BLOCKS = [[36, 48], [52, 64], [100, 112], [116, 128], [132, 144], [149, 161], [165, 177]];
 
     /** The blocks to recommend: on the others a router has to make way for radar. */
     private const FREE_OF_RADAR = [36, 149];
@@ -46,15 +46,17 @@ final readonly class Survey
     {
         $heard = [];
 
-        // Two adapters hear the same access point; it counts once, by the stronger reading.
-        foreach ($networks->sortBySignal()->all() as $network) {
-            $key = $network->bssid === null ? count($heard) : (string) $network->bssid;
-            $heard[$key] = isset($heard[$key])
-                ? $heard[$key]->withConnected($heard[$key]->connected || $network->connected)
-                : $network;
+        // Two adapters hear the same access point; it counts once, as the adapter that is on it reports it,
+        // since the other may have an old channel or no name for it. Otherwise by the stronger reading.
+        foreach ($networks->sortBySignal()->sortByDesc('connected')->all() as $network) {
+            $heard[$network->bssid === null ? count($heard) : (string) $network->bssid] ??= $network;
         }
 
-        return new self(array_values($heard), $networks->connected()->first(), $fresh);
+        return new self(
+            array_values((new NetworkCollection(array_values($heard)))->sortBySignal()->all()),
+            $networks->connected()->first(),
+            $fresh,
+        );
     }
 
     /** @return array{networks: list<array<string, mixed>>, bands: list<array<string, mixed>>, notes: list<string>} */

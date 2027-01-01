@@ -2134,6 +2134,7 @@ final class WpaCliBackendTest extends TestCase
         $this->assertSame([true, 5_000_000], $rescan(['output' => "OK\n"]));
         $this->assertSame([true, 5_000_000], $rescan(['output' => "FAIL-BUSY\n"]));
         $this->assertSame([false, 0], $rescan(['output' => "FAIL\n"]));
+        $this->assertFalse((new WpaCliBackend(self::runner(['iw' => ''])))->rescan(), 'No adapter');
     }
 
     /**
