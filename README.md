@@ -695,6 +695,7 @@ of this repository it is `php bin/wifi`.
 | `scanner` | `--port=`, `--once` | Open a page with the networks around and the least busy channel, on port 8766 unless `--port` is given; `--once` prints one scan instead |
 | `wardrive record [file]` | `--device=`, `--port=` | Write down every network heard, to `scans.jsonl` unless a file is given, with a page for the phone (Linux, root) |
 | `wardrive map <recording> <route.gpx>` | `--output=`, `--streets`, `--hide-home=`, `--shift=`, `--wigle=` | Put the recorded networks on a map |
+| `wardrive upload <networks.csv>` | `--token-file=` | Upload the file of `--wigle` to wigle.net |
 
 `--device` is optional everywhere it appears; the wireless device is
 detected automatically when omitted.
@@ -848,6 +849,12 @@ the power is good. Anyone in that network can open the page. It takes no input.
 | `--hide-home=` | off | Leave out this many metres around both ends of the route, and every phone and car |
 | `--shift=` | worked out from roads driven twice | Seconds to add to the time of the recording |
 | `--wigle=` | off | Also write a CSV file for wigle.net. Nothing is uploaded. Leaves out phones and cars, names with `_nomap`, and names a spreadsheet would run as a formula |
+
+`wifi wardrive upload <networks.csv> --token-file=<file>` sends the file that
+`--wigle` wrote to wigle.net, under your account there. The token file holds one
+line, `<API Name>:<API Token>`, both from <https://wigle.net/account>;
+`--token-file=-` reads it from stdin. Make the CSV file with `--hide-home` if the
+route starts at your home: this command cannot take an upload back.
 
 A unit that records whenever the Pi has power:
 

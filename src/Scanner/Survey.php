@@ -7,6 +7,7 @@ namespace Sanchescom\WiFi\Scanner;
 use Sanchescom\WiFi\Value\Band;
 use Sanchescom\WiFi\Value\Network;
 use Sanchescom\WiFi\Value\NetworkCollection;
+use Sanchescom\WiFi\Value\Signal;
 
 /**
  * One scan, read for a person who wants to know which channel to put a router on.
@@ -36,13 +37,25 @@ final readonly class Survey
     /** A channel has to be this much freer to be worth the move; the readings jump by about as much. */
     private const WORTH_IT = 0.2;
 
-    /** @param list<Network> $networks strongest first */
-    private function __construct(private array $networks, private ?Network $connected, private bool $fresh)
-    {
+    /**
+     * @param list<Network> $networks strongest first
+     * @param array<string, float> $heard dBm by BSSID, as this scan alone had it
+     */
+    private function __construct(
+        private array $networks,
+        private ?Network $connected,
+        private bool $fresh,
+        private array $heard,
+    ) {
     }
 
-    /** @param bool $fresh false when the system would not look again, {@see \Sanchescom\WiFi\WiFi::rescan()} */
-    public static function of(NetworkCollection $networks, bool $fresh = true): self
+    /**
+     * @param bool $fresh false when the system would not look again, {@see \Sanchescom\WiFi\WiFi::rescan()}
+     * @param array<array-key, mixed> $earlier dBm by BSSID from the scans just before this one. The strongest
+     *     reading counts: the Raspberry Pi's own radio now and then reports a near access point 30 to 40 dB
+     *     too weak. From the browser, so anything may be in it.
+     */
+    public static function of(NetworkCollection $networks, bool $fresh = true, array $earlier = []): self
     {
         $heard = [];
 
@@ -52,14 +65,40 @@ final readonly class Survey
             $heard[$network->bssid === null ? count($heard) : (string) $network->bssid] ??= $network;
         }
 
+        $readings = [];
+
+        foreach ($heard as $bssid => $network) {
+            if ($network->bssid === null) {
+                continue;
+            }
+
+            if ($network->signal !== null) {
+                $readings[(string) $bssid] = $network->signal->dbm;
+            }
+
+            $before = $earlier[$bssid] ?? null;
+
+            if (is_numeric($before) && $before <= 0 && $before > ($network->signal->dbm ?? -INF)) {
+                $heard[$bssid] = $network->withSignal(Signal::fromDbm((float) $before));
+            }
+        }
+
         return new self(
             array_values((new NetworkCollection(array_values($heard)))->sortBySignal()->all()),
             $networks->connected()->first(),
             $fresh,
+            $readings,
         );
     }
 
-    /** @return array{networks: list<array<string, mixed>>, bands: list<array<string, mixed>>, notes: list<string>} */
+    /**
+     * @return array{
+     *     networks: list<array<string, mixed>>,
+     *     bands: list<array<string, mixed>>,
+     *     notes: list<string>,
+     *     heard: array<string, float>
+     * }
+     */
     public function toArray(): array
     {
         return [
@@ -78,6 +117,7 @@ final readonly class Survey
                 'advice' => self::advice($band, $channels),
             ], [Band::GHz2_4, Band::GHz5]),
             'notes' => $this->notes(),
+            'heard' => $this->heard,
         ];
     }
 

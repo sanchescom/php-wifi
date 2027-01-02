@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+## [3.7.0] - 2027-01-01
+
+A drive goes to wigle.net with one command, and the scanner no longer changes its
+advice after one bad reading. Run live on the maintainer's Raspberry Pi and against
+wigle.net itself, see [docs/verified-on.md](docs/verified-on.md).
+
+### Added
+- **`wifi wardrive upload`** sends the file that `wifi wardrive map --wigle` wrote
+  to wigle.net, under your account there.
+
+### Fixed
+- **`wifi scanner`: one bad reading no longer changes the advice.** The page goes
+  by the strongest of the last three readings of an access point. The Raspberry
+  Pi's own radio sometimes reports a strong one 30 to 40 dB too weak. Not on
+  macOS, which does not tell access points apart.
+
 ## [3.6.0] - 2026-12-31
 
 A Wi-Fi scanner that finds the least busy channel, and Windows works again. What

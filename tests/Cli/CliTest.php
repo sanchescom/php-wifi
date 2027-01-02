@@ -43,6 +43,21 @@ final class CliTest extends TestCase
     }
 
     #[Test]
+    public function wardrive_upload_does_not_ignore_a_wish_to_hide_the_home(): void
+    {
+        foreach (['--hide-home=500', '--shift=2'] as $option) {
+            $result = $this->runCli(
+                ['wardrive', 'upload', '/nope.csv', $option, '--token-file=' . __FILE__],
+                self::DARWIN_FIXTURES,
+                'Darwin',
+            );
+
+            $this->assertSame(1, $result['exit']);
+            $this->assertStringContainsString('Give --hide-home', $result['stderr']);
+        }
+    }
+
+    #[Test]
     public function scanner_once_prints_the_channels_and_the_networks(): void
     {
         $result = $this->runCli(['scanner', '--once'], self::LINUX_FIXTURES, 'Linux');

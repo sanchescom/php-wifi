@@ -1495,3 +1495,30 @@ $ sudo wifi scanner --once
   Windows.
 - The page of `wifi heatmap` in a browser on Windows.
 - Two Wi-Fi adapters in one Windows computer: tests only.
+
+# Verified on real hardware — 3.7.0
+
+Run on **2027-01-01** on the maintainer's Raspberry Pi 4 (Debian 13,
+NetworkManager 1.52.1, PHP 8.4.24), which lay still and was joined to the router.
+
+## The scanner goes by the last three readings
+
+A script asked `/scan` the way the page does, 37 times in about five minutes. The
+router on channel 1, normally between -50 and -56 dBm, read below -65 in 6 of the
+37 scans (-72.5, -73, -80.5, -82.5, -83 and -85). The page showed it between -50
+and -55 every time. The script of the page itself ran in Chrome on the Mac against
+made-up scans, and sent the strongest of the last two readings along.
+
+## A drive sent to wigle.net
+
+The Mac made the CSV file of a real drive with `wifi wardrive map --wigle` and
+`--hide-home`: 6541 readings of 2457 access points, none of them one that the Pi
+hears at home. `wifi wardrive upload` sent it and printed the upload number.
+wigle.net took an hour and three quarters to get to it. It then counted all 2457
+access points, 481 of them new to it, and 6403 places. It does not say why that is
+fewer than the readings.
+
+## Not verified
+
+- A token that wigle.net itself refuses. A stand-in on the Mac refused one, and the
+  command reported it.

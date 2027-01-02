@@ -16,6 +16,7 @@ use Sanchescom\WiFi\Wardrive\Sighting;
 use Sanchescom\WiFi\Wardrive\Survey;
 use Sanchescom\WiFi\Wardrive\Track;
 use Sanchescom\WiFi\Wardrive\WigleCsv;
+use Sanchescom\WiFi\Wardrive\WigleUpload;
 
 /**
  * A made-up drive: 3 km north along a straight road at 10 m/s, and straight
@@ -231,5 +232,9 @@ final class SurveyTest extends TestCase
             . '2027-01-15 08:03:20,36,5180,-50,',
             $csv,
         );
+
+        // And the upload knows this file for its own: it gets as far as an address where nobody answers.
+        $this->expectExceptionMessage('did not answer');
+        WigleUpload::send($csv, 'name:token', 'http://127.0.0.1:1/');
     }
 }

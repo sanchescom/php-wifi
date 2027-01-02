@@ -138,6 +138,53 @@ final class ScannerTest extends TestCase
     }
 
     #[Test]
+    public function a_reading_that_drops_for_one_scan_does_not_change_the_advice(): void
+    {
+        $near = new Network(
+            ssid: 'Near',
+            ssidHidden: false,
+            bssid: Bssid::from('02:00:00:00:00:01'),
+            channel: 1,
+            band: Band::GHz2_4,
+            frequency: null,
+            signal: Signal::fromDbm(-80),
+            security: Security::WPA2,
+            securityFlags: '',
+            connected: false,
+        );
+        $load = static function (mixed $before) use ($near): array {
+            $survey = Survey::of(new NetworkCollection([$near]), true, ['02:00:00:00:00:01' => $before])->toArray();
+
+            return [$survey['networks'][0]['dbm'], $survey['heard']];
+        };
+        $raw = ['02:00:00:00:00:01' => -80.0];
+
+        $this->assertSame([-40.0, $raw], $load('-40'), 'and the drop itself is what the page is told to remember');
+        $this->assertSame([-80.0, $raw], $load('-90'));
+
+        foreach (['', 'x', '50', ['-40'], null] as $nonsense) {
+            $this->assertSame([-80.0, $raw], $load($nonsense));
+        }
+
+        $silent = Survey::of(new NetworkCollection([new Network(
+            'Near',
+            false,
+            $near->bssid,
+            1,
+            Band::GHz2_4,
+            null,
+            null,
+            Security::WPA2,
+            '',
+            false,
+        )]), true, $raw)->toArray();
+        $this->assertSame([-80.0, []], [$silent['networks'][0]['dbm'], $silent['heard']]);
+
+        $gone = Survey::of(new NetworkCollection([]), true, $raw)->toArray();
+        $this->assertSame([], $gone['networks'], 'a network that is gone does not come back');
+    }
+
+    #[Test]
     public function no_control_byte_of_a_name_reaches_the_terminal(): void
     {
         $text = Survey::of(new NetworkCollection([self::network("A\x9b\x1b\u{9b}é", 1, 50)]))->text();

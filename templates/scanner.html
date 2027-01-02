@@ -111,14 +111,27 @@ function status(text, failed = false) {
   node.className = failed ? 'error' : '';
 }
 
+// The readings of the last two scans, sent along with the next: one scan alone may have a near network far too weak.
+let earlier = [];
+const scanUrl = () => {
+  const query = new URLSearchParams();
+  for (const heard of earlier) for (const [bssid, dbm] of Object.entries(heard)) {
+    const key = `heard[${bssid}]`, known = query.get(key);
+    if (known === null || dbm > Number(known)) query.set(key, dbm);
+  }
+  return `/scan?${query}`;
+};
+
 async function run() {
   for (;;) {
     if (!document.hidden) try {
-      const response = await fetch('/scan'), data = await response.json();
+      const response = await fetch(scanUrl()), data = await response.json();
       if (!response.ok) throw new Error(data.error);
+      earlier = [data.heard, ...earlier].slice(0, 2);
       show(data);
       status(`${data.networks.length} networks, ${new Date().toLocaleTimeString()}`);
     } catch (error) {
+      earlier = [];
       status(error instanceof TypeError ? 'The scanner has stopped. Start it again and reload.' : error.message, true);
     }
     await new Promise(done => setTimeout(done, PAUSE));

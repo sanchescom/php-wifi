@@ -103,11 +103,17 @@ people search for a scanner. Left open:
 - On Windows a failed join does not say why, and leaves its profile saved in
   place of the one that was there.
 
+## 3.7.0 — shipped
+
+See CHANGELOG.md and docs/verified-on.md. `wifi wardrive upload` sends a drive to
+[wigle.net](https://wigle.net/), and the scanner goes by the strongest of the last
+three readings.
+
 ## Next, by what people search for
 
-1. **Uploading a drive to [wigle.net](https://wigle.net/)** from `wifi wardrive`.
-2. **Who is on my Wi-Fi**: the devices in the network.
-3. **`wifi doctor`**, below.
+1. **Who is on my Wi-Fi**: the devices in the network with their address, and their
+   name and maker where those can be found out. Linux, macOS and Windows.
+2. **`wifi doctor`**, below.
 
 ## Later — `wifi doctor` and events
 
