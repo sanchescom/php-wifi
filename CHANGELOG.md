@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [3.7.0] - 2027-01-01
+
+A drive goes to wigle.net with one command, and the scanner no longer changes its
+advice after one bad reading. Run live on the maintainer's Raspberry Pi and against
+wigle.net itself, see [docs/verified-on.md](docs/verified-on.md).
+
 ### Added
 - **`wifi wardrive upload`** sends the file that `wifi wardrive map --wigle` wrote
   to wigle.net, under your account there.
